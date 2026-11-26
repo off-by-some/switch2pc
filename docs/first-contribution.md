@@ -20,6 +20,16 @@ time). GitHub's free plan includes enough Codespaces hours a month for this.
 "Reopen in Container" (Dev Containers extension), or build `.devcontainer/` by
 hand. Same environment as Codespaces.
 
+**Command line with Docker.** From the checkout, run `./test`. Docker builds
+and caches the same homebrew fixtures and Linux toolchains as CI. Apple Silicon
+runs the ARM64 runtime natively inside Docker's Linux VM; an x86-64 Docker
+engine cross-builds the runtime and uses the upstream QEMU test configuration.
+No local toolchain or manual container setup is required. Pass CTest options
+directly, e.g. `./test -R 'test_svc|test_thread_activity'` or `./test -V`.
+The test image is isolated from local build files. The default suite runs the
+ARM64 CTest inventory; on x86-64, CI additionally runs the native host suite.
+The Docker recipes use the same Ubuntu and devkitPro image tags as CI.
+
 **By hand.** The README's Quick start; Ubuntu 24.04 or WSL2.
 
 Check it works:

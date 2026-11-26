@@ -2,6 +2,7 @@
 add_library(hos_cpu SHARED
     cpu_init.c
     cpu_thread.c
+    thread_activity.c
     handles.c
     hipc.c
     ipc.c

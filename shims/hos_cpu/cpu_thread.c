@@ -75,7 +75,13 @@ static hos_thread *thread_alloc(void) {
         return NULL;
     }
     memset(p, 0, sizeof(hos_thread));
-    return p;
+    hos_thread *t = p;
+    atomic_init(&t->phase, HOS_THREAD_NEW);
+    if (pthread_mutex_init(&t->activity_lock, NULL) != 0) {
+        munmap(t, sizeof(*t));
+        return NULL;
+    }
+    return t;
 }
 
 static void thread_free(hos_thread *t) {
@@ -83,6 +89,7 @@ static void thread_free(hos_thread *t) {
         hos_tls_free(t->tls);
     }
     sem_destroy(&t->start_sem);
+    pthread_mutex_destroy(&t->activity_lock);
     munmap(t, sizeof(*t));
 }
 
@@ -131,7 +138,7 @@ static void thread_finished(hos_thread *t) {
     hos_sync_thread_exited(t);
     pthread_mutex_lock(&g_thread_lock);
     t->finished = 1;
-    int free_now = t->handle_closed;
+    int free_now = t->handle_closed && !t->control_refs;
     pthread_mutex_unlock(&g_thread_lock);
     if (free_now) {
         thread_free(t);
@@ -144,7 +151,23 @@ void hos_thread_handle_closed(hos_thread *t) {
     }
     pthread_mutex_lock(&g_thread_lock);
     t->handle_closed = 1;
-    int free_now = t->finished;
+    int free_now = t->finished && !t->control_refs;
+    pthread_mutex_unlock(&g_thread_lock);
+    if (free_now) {
+        thread_free(t);
+    }
+}
+
+void hos_thread_retain(hos_thread *t) {
+    pthread_mutex_lock(&g_thread_lock);
+    t->control_refs++;
+    pthread_mutex_unlock(&g_thread_lock);
+}
+
+void hos_thread_release(hos_thread *t) {
+    pthread_mutex_lock(&g_thread_lock);
+    t->control_refs--;
+    int free_now = !t->is_main && t->finished && t->handle_closed && !t->control_refs;
     pthread_mutex_unlock(&g_thread_lock);
     if (free_now) {
         thread_free(t);
@@ -157,6 +180,8 @@ static void *thread_main(void *arg) {
     }
     if (HOS_FAILED(bind_current(t))) {
         HOS_LOGE(MOD, "thread %#x: cannot bind host thread", t->handle);
+        hos_thread_mark_dead(t);
+        unbind_current(t);
         thread_finished(t);
         return NULL;
     }
@@ -184,6 +209,7 @@ hos_result hos_thread_create(uint64_t entry, uint64_t arg, uint64_t stack_top, i
     t->core = core;
     t->tls = hos_tls_alloc();
     if (!t->tls) {
+        pthread_mutex_destroy(&t->activity_lock);
         munmap(t, sizeof(*t));
         return HOS_KERNEL_OUT_OF_RESOURCE;
     }
@@ -221,12 +247,22 @@ hos_thread *hos_thread_from_handle(uint32_t handle) {
 }
 
 hos_result hos_thread_start(uint32_t handle) {
-    hos_thread *t = hos_thread_from_handle(handle);
+    hos_thread *t = hos_thread_acquire(handle);
     if (!t) {
         return HOS_KERNEL_INVALID_HANDLE;
     }
-    sem_post(&t->start_sem);
-    return HOS_RESULT_SUCCESS;
+    int expected = HOS_THREAD_NEW;
+    hos_result result = HOS_KERNEL_INVALID_STATE;
+    if (!t->is_main && atomic_compare_exchange_strong(&t->phase, &expected, HOS_THREAD_STARTING)) {
+        if (sem_post(&t->start_sem) == 0) {
+            result = HOS_RESULT_SUCCESS;
+        } else {
+            hos_thread_mark_dead(t);
+            result = HOS_KERNEL_INVALID_STATE;
+        }
+    }
+    hos_thread_release(t);
+    return result;
 }
 
 void hos_thread_exit_current(void) {
@@ -235,6 +271,7 @@ void hos_thread_exit_current(void) {
         HOS_LOGE(MOD, "svcExitThread from a non-game thread");
         _exit(1);
     }
+    hos_thread_mark_dead(t);
     siglongjmp(t->exit_jb, 1);
 }
 
@@ -310,6 +347,7 @@ void hos_cpu_run_main_with(uint64_t entry, uint64_t stack_size,
         prepare(t->handle, &args, user);
     }
     if (sigsetjmp(t->exit_jb, 1) == 0) {
+        atomic_store(&t->phase, HOS_THREAD_STARTING);
         hos_enter(entry, args.x0, args.x1, t->stack_top, t->tls, args.lr);
     }
     /* svcExitThread on the main thread: other game threads may still run. */

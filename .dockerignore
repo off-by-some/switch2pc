@@ -1,0 +1,8 @@
+.git
+build
+.cache
+third_party
+out
+examples/*/build
+examples/*/romfs
+**/__pycache__

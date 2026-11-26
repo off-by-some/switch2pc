@@ -117,6 +117,7 @@ static void prof_install(const char *path) {
     sa.sa_sigaction = prof_sample;
     sa.sa_flags = SA_SIGINFO | SA_RESTART;
     sigemptyset(&sa.sa_mask);
+    sigaddset(&sa.sa_mask, HOS_PAUSE_SIGNAL);
     sigaction(SIGPROF, &sa, NULL);
     struct itimerval tv = {{0, 1000}, {0, 1000}};
     setitimer(ITIMER_PROF, &tv, NULL);
@@ -195,9 +196,21 @@ static void dump_and_die(int sig, siginfo_t *si, ucontext_t *uc, int in_game) {
 
 void hos_trap_c(int sig, siginfo_t *si, void *ucv, int in_game) {
     ucontext_t *uc = ucv;
+    if (sig == HOS_PAUSE_SIGNAL) {
+        hos_thread_pause_signal(uc, in_game);
+        return;
+    }
     uint64_t pc = (uint64_t)uc->uc_mcontext.pc;
     uint32_t insn;
 
+    /* Private entry trampoline, not a patched guest SVC. At this point guest
+     * TLS, SP and argument registers are established. SIGUSR2 remains blocked
+     * until sigreturn transfers control to the real guest entry address. */
+    if (sig == SIGTRAP && in_game && pc == (uintptr_t)hos_enter_trap) {
+        uc->uc_mcontext.pc = uc->uc_mcontext.regs[16];
+        hos_thread_enter_guest(hos_current_thread);
+        return;
+    }
     if (sig == SIGTRAP && in_game && read_text_insn(pc, &insn) &&
         (insn & A64_SVC_MASK) == A64_BRK_BITS) {
         uint32_t imm = (insn >> 5) & 0xFFFF;
@@ -223,11 +236,13 @@ void hos_trap_c(int sig, siginfo_t *si, void *ucv, int in_game) {
             for (int i = 0; i < 8; i++) {
                 r.x[i] = uc->uc_mcontext.regs[i];
             }
+            hos_thread_enter_svc(hos_current_thread, uc);
             hos_svc_dispatch(imm, &r);
             for (int i = 0; i < 8; i++) {
                 uc->uc_mcontext.regs[i] = r.x[i];
             }
             uc->uc_mcontext.pc = pc + 4;
+            hos_thread_leave_svc(hos_current_thread);
             return;
         }
     }
@@ -250,10 +265,17 @@ void hos_trap_install(void) {
     sa.sa_sigaction = hos_trap_entry;
     sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
     sigemptyset(&sa.sa_mask);
+    sigaddset(&sa.sa_mask, HOS_PAUSE_SIGNAL);
     static const int sigs[] = {SIGTRAP, SIGSEGV, SIGBUS, SIGILL, SIGFPE};
     for (size_t i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) {
         if (sigaction(sigs[i], &sa, NULL) != 0) {
             HOS_LOGE(MOD, "sigaction(%s) failed", sig_name(sigs[i]));
         }
+    }
+    /* The pause signal uses the same assembly TLS switch as ordinary traps. */
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
+    if (sigaction(HOS_PAUSE_SIGNAL, &sa, NULL) != 0) {
+        HOS_LOGE(MOD, "cannot install thread activity signal handler");
+        _exit(1);
     }
 }

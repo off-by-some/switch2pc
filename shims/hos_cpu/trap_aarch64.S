@@ -31,6 +31,12 @@ hos_enter:
     mov x4, xzr
     mov x29, xzr
     mov x30, x5
+    /* Publish runnable state from the trap, with the pause signal masked
+     * until sigreturn establishes the actual guest PC and register frame. */
+    .globl hos_enter_trap
+    .hidden hos_enter_trap
+hos_enter_trap:
+    brk #0
     br x16
     .size hos_enter, . - hos_enter
 

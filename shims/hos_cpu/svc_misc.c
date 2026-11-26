@@ -150,8 +150,8 @@ void svc_get_current_processor_number(hos_svc_regs *r) {
 void svc_close_handle(hos_svc_regs *r) {
     uint32_t h = (uint32_t)r->x[0];
     hos_obj_type type;
-    void *obj = hos_handle_lookup(h, &type);
-    hos_result res = hos_handle_close(h);
+    void *obj;
+    hos_result res = hos_handle_take(h, &type, &obj);
     if (HOS_FAILED(res) || !obj) {
         r->x[0] = res;
         return;

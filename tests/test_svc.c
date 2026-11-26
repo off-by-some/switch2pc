@@ -752,6 +752,15 @@ TEST(svc_handles_and_misc) {
     ASSERT_TRUE(r.x[0] < 4);
 }
 
+TEST(svc_thread_activity_invalid_requests) {
+    init_once();
+    ASSERT_EQ(call(0x32, 0xDEAD, 1, 0, 0).x[0], HOS_KERNEL_INVALID_HANDLE);
+    ASSERT_EQ(call(0x32, 0xDEAD, 2, 0, 0).x[0], HOS_KERNEL_INVALID_ENUM_VALUE);
+    ASSERT_EQ(call(0x32, 0xFFFF8000u, 1, 0, 0).x[0], HOS_KERNEL_BUSY);
+    ASSERT_EQ(call(0x33, 0, 0xDEAD, 0, 0).x[0], HOS_KERNEL_INVALID_HANDLE);
+    ASSERT_EQ(call(0x33, 0, 0xFFFF8000u, 0, 0).x[0], HOS_KERNEL_BUSY);
+}
+
 TEST(svc_shared_memory_create_map_unmap) {
     init_once();
     hos_svc_regs r = call(0x50, 0, 0x2000, 3, 1); /* CreateSharedMemory(size, rw, r) */

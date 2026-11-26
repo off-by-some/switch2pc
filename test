@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Run the actual upstream test suite in Linux, without modifying the checkout.
+# All arguments are passed unchanged to CTest.
+set -euo pipefail
+root=$(cd "$(dirname "$0")" && pwd)
+if ! command -v docker >/dev/null 2>&1; then
+    echo 'Docker is required; install and start Docker Desktop or Docker Engine.' >&2
+    exit 1
+fi
+# Use the exact built image rather than a mutable tag when starting tests.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# BuildKit caches the toolchains, homebrew fixtures and unchanged source layers.
+docker build --progress=plain --iidfile "$work/image" \
+    --tag switch2pc:local-test --file "$root/tests/Dockerfile" "$root"
+image=$(cat "$work/image")
+rm -rf "$work"
+trap - EXIT
+exec docker run --rm --init "$image" "$@"

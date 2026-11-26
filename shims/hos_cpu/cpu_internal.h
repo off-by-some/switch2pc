@@ -7,6 +7,7 @@
 #include <semaphore.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdint.h>
 
 #include "hos_cpu.h"
@@ -30,6 +31,8 @@
 #define HOS_ASLR_BASE      0x0000000008000000ull
 #define HOS_ASLR_SIZE      0x0000007FF8000000ull
 #define HOS_ALT_STACK_SIZE 0x10000
+/* Reserved by the CPU shim; blocked while executing the trap dispatcher. */
+#define HOS_PAUSE_SIGNAL SIGUSR2
 
 #define HOS_TIMEOUT_INFINITE    0xFFFFFFFFFFFFFFFFull
 #define HOS_MUTEX_HAS_LISTENERS 0x40000000u
@@ -47,6 +50,17 @@ typedef enum hos_obj_type {
     HOS_OBJ_TRANSFER_MEMORY,
 } hos_obj_type;
 
+typedef enum hos_thread_phase {
+    HOS_THREAD_NEW,
+    HOS_THREAD_STARTING,
+    HOS_THREAD_GUEST,
+    HOS_THREAD_PAUSE_REQUESTED,
+    HOS_THREAD_SVC,
+    HOS_THREAD_PAUSED_GUEST,
+    HOS_THREAD_PAUSED_SVC,
+    HOS_THREAD_DEAD,
+} hos_thread_phase;
+
 typedef struct hos_thread {
     uint64_t tls; /* game-visible TLS block */
     uint64_t entry;
@@ -61,6 +75,11 @@ typedef struct hos_thread {
     int finished;       /* host thread is done with the struct; under the thread lock */
     int handle_closed;  /* the game closed our handle; free once finished */
     int cancel_pending; /* svcCancelSynchronization arrived while not waiting */
+    unsigned control_refs; /* transient handle references; under the thread lock */
+    pthread_mutex_t activity_lock; /* serializes activity changes and context reads */
+    atomic_int phase; /* guest/SVC handshake; also accessed by signal handlers */
+    hos_thread_context context;
+    int context_valid;
     pthread_t pt;
     sem_t start_sem;
     sigjmp_buf exit_jb; /* svcExitThread lands here */
@@ -89,6 +108,7 @@ extern HOS_HIDDEN __thread hos_thread *hos_current_thread;
 HOS_HIDDEN void hos_enter(uint64_t entry, uint64_t x0, uint64_t x1, uint64_t sp, uint64_t tls,
                           uint64_t lr) __attribute__((noreturn));
 HOS_HIDDEN void hos_trap_entry(int sig, siginfo_t *si, void *uc);
+extern HOS_HIDDEN const char hos_enter_trap[];
 
 /* trap.c */
 HOS_HIDDEN void hos_trap_install(void);
@@ -104,12 +124,25 @@ HOS_HIDDEN hos_result hos_thread_start(uint32_t handle);
 HOS_HIDDEN void hos_thread_exit_current(void) __attribute__((noreturn));
 HOS_HIDDEN hos_thread *hos_thread_from_handle(uint32_t handle);
 HOS_HIDDEN void hos_thread_handle_closed(hos_thread *t);
+HOS_HIDDEN void hos_thread_retain(hos_thread *t);
+HOS_HIDDEN void hos_thread_release(hos_thread *t);
+
+/* thread_activity.c: only guest execution is suspended, never a shim lock owner. */
+HOS_HIDDEN void hos_thread_enter_guest(hos_thread *t);
+HOS_HIDDEN void hos_thread_mark_dead(hos_thread *t);
+HOS_HIDDEN void hos_thread_enter_svc(hos_thread *t, void *uc);
+HOS_HIDDEN void hos_thread_leave_svc(hos_thread *t);
+HOS_HIDDEN void hos_thread_pause_signal(void *uc, int in_game);
+HOS_HIDDEN void svc_set_thread_activity(hos_svc_regs *r);
+HOS_HIDDEN void svc_get_thread_context3(hos_svc_regs *r);
 
 /* handles.c */
 HOS_HIDDEN uint32_t hos_handle_alloc(hos_obj_type type, void *obj);
 HOS_HIDDEN void *hos_handle_get(uint32_t handle, hos_obj_type type);
 HOS_HIDDEN void *hos_handle_lookup(uint32_t handle, hos_obj_type *type);
 HOS_HIDDEN hos_result hos_handle_close(uint32_t handle);
+HOS_HIDDEN hos_result hos_handle_take(uint32_t handle, hos_obj_type *type, void **obj);
+HOS_HIDDEN hos_thread *hos_thread_acquire(uint32_t handle);
 
 /* mem_regions.c */
 HOS_HIDDEN hos_result hos_mem_init(void);

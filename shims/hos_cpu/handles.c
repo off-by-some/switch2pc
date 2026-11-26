@@ -52,20 +52,49 @@ void *hos_handle_get(uint32_t handle, hos_obj_type type) {
     return (obj && t == type) ? obj : NULL;
 }
 
-hos_result hos_handle_close(uint32_t handle) {
-    if (handle == HOS_HANDLE_CURRENT_THREAD || handle == HOS_HANDLE_CURRENT_PROCESS) {
-        return HOS_KERNEL_INVALID_HANDLE;
+/* A close and a control operation must not race with reclamation of the thread. */
+hos_thread *hos_thread_acquire(uint32_t handle) {
+    if (handle == HOS_HANDLE_CURRENT_THREAD) {
+        hos_thread *t = hos_current_thread;
+        if (t) {
+            hos_thread_retain(t);
+        }
+        return t;
     }
+    if (handle < HANDLE_BASE || handle - HANDLE_BASE >= HANDLE_COUNT) {
+        return NULL;
+    }
+    pthread_mutex_lock(&g_lock);
+    handle_slot *s = &g_slots[handle - HANDLE_BASE];
+    hos_thread *t = s->type == HOS_OBJ_THREAD ? s->obj : NULL;
+    if (t) {
+        hos_thread_retain(t);
+    }
+    pthread_mutex_unlock(&g_lock);
+    return t;
+}
+
+hos_result hos_handle_take(uint32_t handle, hos_obj_type *type, void **obj) {
+    *type = HOS_OBJ_NONE;
+    *obj = NULL;
     if (handle < HANDLE_BASE || handle - HANDLE_BASE >= HANDLE_COUNT) {
         return HOS_KERNEL_INVALID_HANDLE;
     }
     pthread_mutex_lock(&g_lock);
     handle_slot *s = &g_slots[handle - HANDLE_BASE];
     hos_result r = (s->type == HOS_OBJ_NONE) ? HOS_KERNEL_INVALID_HANDLE : HOS_RESULT_SUCCESS;
+    *type = s->type;
+    *obj = s->obj;
     s->type = HOS_OBJ_NONE;
     s->obj = NULL;
     pthread_mutex_unlock(&g_lock);
     return r;
+}
+
+hos_result hos_handle_close(uint32_t handle) {
+    hos_obj_type type;
+    void *obj;
+    return hos_handle_take(handle, &type, &obj);
 }
 
 uint32_t hos_ipc_copy_handle(uint32_t handle) {

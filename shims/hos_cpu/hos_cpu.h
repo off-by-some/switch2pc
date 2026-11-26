@@ -77,6 +77,20 @@ typedef struct hos_memory_info {
 
 _Static_assert(sizeof(hos_memory_info) == 0x28, "MemoryInfo must be 0x28 bytes");
 
+/* AArch64 Horizon ThreadContext ABI (libnx switch/arm/thread_context.h). */
+typedef struct hos_thread_context {
+    uint64_t gpr[29];
+    uint64_t fp, lr, sp, pc;
+    uint32_t psr;
+    _Alignas(16) uint64_t vectors[32][2];
+    uint32_t fpcr, fpsr;
+    uint64_t tpidr;
+} hos_thread_context;
+
+_Static_assert(offsetof(hos_thread_context, vectors) == 0x110, "ThreadContext vectors");
+_Static_assert(offsetof(hos_thread_context, tpidr) == 0x318, "ThreadContext TPIDR");
+_Static_assert(sizeof(hos_thread_context) == 0x320, "ThreadContext size");
+
 #define HOS_MAX_MODULES 16
 
 /* One mapped module. Offsets are relative to image_base; data_size includes bss. */
