@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
@@ -512,6 +513,19 @@ static hos_result filesystem_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
         if (fstat(fd, &st) == 0 && S_ISDIR(st.st_mode)) {
             close(fd);
             return FS_PATH_NOT_FOUND;
+        }
+        if (mode & (OPEN_WRITE | OPEN_APPEND)) {
+            /* open() above never creates or truncates. Hold the advisory lock
+             * until file_destroy() closes the fd, including across SetSize. */
+            int locked;
+            do {
+                locked = flock(fd, LOCK_EX | LOCK_NB);
+            } while (locked != 0 && errno == EINTR);
+            if (locked != 0) {
+                int error = errno;
+                close(fd);
+                return error == EWOULDBLOCK ? FS_TARGET_LOCKED : errno_result(error);
+            }
         }
         fs_file *f;
         POOL_TAKE(g_files, POOL_FILES, f);

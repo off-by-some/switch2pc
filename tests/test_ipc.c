@@ -3,11 +3,16 @@
  * header-only client the kernel_test module uses. ARM64 only.
  */
 
+#include <errno.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "common/hos_log.h"
 #include "hos_cpu.h"
+#include "hos_ipc.h"
 #include "ipc_client.h"
 #include "test.h"
 
@@ -114,6 +119,396 @@ static uint32_t get_service(uint32_t sm, const char *name) {
         return 0;
     }
     return resp.move_handles[0];
+}
+
+TEST(ipc_cloned_sessions_share_only_existing_domains) {
+    init_once();
+    uint32_t sm = connect_sm();
+    uint32_t original = get_service(sm, "lm");
+    ASSERT_NE(original, 0);
+    ipc_response resp;
+    ipc_request req = {.type = IPC_TYPE_CONTROL, .cmd = 2}; /* CloneCurrentObject */
+    ASSERT_EQ(ipc_call(original, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t plain_clone = resp.move_handles[0];
+    req = (ipc_request){.type = IPC_TYPE_CONTROL, .cmd = 0}; /* ConvertCurrentObjectToDomain */
+    ASSERT_EQ(ipc_call(original, &req, &resp), 0);
+    uint32_t root_id = resp.data[0];
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 0, .send_pid = 1}; /* OpenLogger */
+    ASSERT_EQ(ipc_call(plain_clone, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    ASSERT_EQ(call(0x16, resp.move_handles[0], 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, plain_clone, 0, 0, 0).x[0], 0);
+
+    uint32_t tag = 0;
+    req = (ipc_request){.type = IPC_TYPE_CONTROL, .cmd = 4, .data = &tag, .data_size = sizeof(tag)};
+    ASSERT_EQ(ipc_call(original, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t domain_clone = resp.move_handles[0];
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 0, .send_pid = 1,
+                        .domain = 1, .domain_cmd = 1, .object_id = root_id};
+    ASSERT_EQ(ipc_call(original, &req, &resp), 0);
+    ASSERT_EQ(resp.num_objects, 1);
+    uint32_t logger_id = resp.object_ids[0];
+
+    ASSERT_EQ(call(0x16, original, 0, 0, 0).x[0], 0);
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 99,
+                        .domain = 1, .domain_cmd = 1, .object_id = logger_id};
+    ASSERT_EQ(ipc_call(domain_clone, &req, &resp), HOS_KERNEL_NOT_IMPLEMENTED);
+    req.domain_cmd = 2;
+    ASSERT_EQ(ipc_call(domain_clone, &req, &resp), 0);
+    req.domain_cmd = 1;
+    ASSERT_EQ(ipc_call(domain_clone, &req, &resp), HOS_KERNEL_NOT_FOUND);
+    ASSERT_EQ(call(0x16, domain_clone, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, sm, 0, 0, 0).x[0], 0);
+}
+
+typedef struct close_probe {
+    pthread_mutex_t lock;
+    pthread_cond_t changed;
+    uint32_t session;
+    uint32_t object_id;
+    int entered, closed;
+    uint64_t close_result;
+    uint32_t lookup_after_close;
+    atomic_uint destroys;
+    unsigned destroys_during_request;
+} close_probe;
+
+static close_probe g_close_probe = {
+    .lock = PTHREAD_MUTEX_INITIALIZER,
+    .changed = PTHREAD_COND_INITIALIZER,
+};
+
+static hos_result blocking_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
+    static const hos_service_class child_class = {
+        .name = "blocking-test-child",
+        .dispatch = blocking_dispatch,
+    };
+    if (ctx->cmd) {
+        return hos_ipc_unimplemented(obj, ctx);
+    }
+    close_probe *probe = obj->ctx;
+    hos_ipc_blocking_begin();
+    pthread_mutex_lock(&probe->lock);
+    probe->entered = 1;
+    pthread_cond_signal(&probe->changed);
+    while (!probe->closed) {
+        pthread_cond_wait(&probe->changed, &probe->lock);
+    }
+    pthread_mutex_unlock(&probe->lock);
+    hos_ipc_blocking_end();
+    if (probe->object_id) {
+        return HOS_RESULT_SUCCESS;
+    }
+    /* A domain reply must still be able to allocate an ID after handle close. */
+    hos_object *child = hos_ipc_object_new(&child_class, probe);
+    return child ? hos_ipc_return_object(ctx, child) : HOS_KERNEL_OUT_OF_RESOURCE;
+}
+
+static void blocking_destroy(hos_object *obj) {
+    close_probe *probe = obj->ctx;
+    atomic_fetch_add(&probe->destroys, 1);
+}
+
+static void *close_during_request(void *arg) {
+    close_probe *probe = arg;
+    pthread_mutex_lock(&probe->lock);
+    while (!probe->entered) {
+        pthread_cond_wait(&probe->changed, &probe->lock);
+    }
+    if (probe->object_id) {
+        ipc_request req = {.type = IPC_TYPE_REQUEST, .domain = 1, .domain_cmd = 2,
+                           .object_id = probe->object_id};
+        ipc_response resp;
+        if (hos_cpu_adopt_current_thread()) {
+            probe->close_result = ipc_call(probe->session, &req, &resp);
+            req.domain_cmd = 1;
+            req.cmd = 1;
+            probe->lookup_after_close = ipc_call(probe->session, &req, &resp);
+        } else {
+            probe->close_result = HOS_KERNEL_OUT_OF_RESOURCE;
+        }
+    } else {
+        probe->close_result = call(0x16, probe->session, 0, 0, 0).x[0];
+    }
+    probe->destroys_during_request = atomic_load(&probe->destroys);
+    probe->closed = 1;
+    pthread_cond_signal(&probe->changed);
+    pthread_mutex_unlock(&probe->lock);
+    return NULL;
+}
+
+TEST(ipc_close_during_request_defers_session_destruction) {
+    static const hos_service_class service = {
+        .name = "blocking-test",
+        .dispatch = blocking_dispatch,
+        .destroy = blocking_destroy,
+    };
+    init_once();
+    ASSERT_EQ(hos_ipc_register_service("t:block", &service, &g_close_probe), 0);
+    uint32_t sm = connect_sm();
+    g_close_probe.session = get_service(sm, "t:block");
+    ASSERT_NE(g_close_probe.session, 0);
+    ipc_request req = {.type = IPC_TYPE_CONTROL, .cmd = 0}; /* ConvertCurrentObjectToDomain */
+    ipc_response resp;
+    ASSERT_EQ(ipc_call(g_close_probe.session, &req, &resp), 0);
+    uint32_t root_id = resp.data[0];
+    pthread_t closer;
+    ASSERT_EQ(pthread_create(&closer, NULL, close_during_request, &g_close_probe), 0);
+
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .domain = 1, .domain_cmd = 1, .object_id = root_id};
+    uint32_t result = ipc_call(g_close_probe.session, &req, &resp);
+    ASSERT_EQ(pthread_join(closer, NULL), 0);
+
+    ASSERT_EQ(g_close_probe.close_result, 0);
+    ASSERT_EQ(g_close_probe.destroys_during_request, 0);
+    ASSERT_EQ(result, 0);
+    ASSERT_EQ(resp.num_objects, 1);
+    ASSERT_EQ(atomic_load(&g_close_probe.destroys), 1);
+    ASSERT_EQ(ipc_call(g_close_probe.session, &req, &resp), HOS_KERNEL_INVALID_HANDLE);
+    ASSERT_EQ(call(0x16, sm, 0, 0, 0).x[0], 0);
+}
+
+static hos_result open_blocking_child(hos_object *obj, hos_ipc_ctx *ctx) {
+    static const hos_service_class child = {
+        .name = "blocking-domain-child",
+        .dispatch = blocking_dispatch,
+        .destroy = blocking_destroy,
+    };
+    return hos_ipc_return_object(ctx, hos_ipc_object_new(&child, obj->ctx));
+}
+
+TEST(ipc_clone_can_close_an_object_while_another_clone_dispatches) {
+    static const hos_service_class service = {.name = "blocking-domain", .dispatch = open_blocking_child};
+    static close_probe probe = {.lock = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER};
+    init_once();
+    ASSERT_EQ(hos_ipc_register_service("t:obj", &service, &probe), 0);
+    uint32_t sm = connect_sm();
+    uint32_t original = get_service(sm, "t:obj");
+    ASSERT_NE(original, 0);
+    ipc_response resp;
+    ipc_request req = {.type = IPC_TYPE_CONTROL, .cmd = 0};
+    ASSERT_EQ(ipc_call(original, &req, &resp), 0);
+    uint32_t root_id = resp.data[0];
+    req.cmd = 2;
+    ASSERT_EQ(ipc_call(original, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t dispatcher = resp.move_handles[0];
+    ASSERT_EQ(ipc_call(original, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    probe.session = resp.move_handles[0];
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .domain = 1, .domain_cmd = 1, .object_id = root_id};
+    ASSERT_EQ(ipc_call(original, &req, &resp), 0);
+    ASSERT_EQ(resp.num_objects, 1);
+    probe.object_id = resp.object_ids[0];
+    pthread_t closer;
+    ASSERT_EQ(pthread_create(&closer, NULL, close_during_request, &probe), 0);
+
+    req.object_id = probe.object_id;
+    uint32_t result = ipc_call(dispatcher, &req, &resp);
+    ASSERT_EQ(pthread_join(closer, NULL), 0);
+
+    ASSERT_EQ(probe.close_result, 0);
+    ASSERT_EQ(probe.lookup_after_close, HOS_KERNEL_NOT_FOUND);
+    ASSERT_EQ(probe.destroys_during_request, 0);
+    ASSERT_EQ(result, 0);
+    ASSERT_EQ(atomic_load(&probe.destroys), 1);
+    ASSERT_EQ(ipc_call(dispatcher, &req, &resp), HOS_KERNEL_NOT_FOUND);
+    ASSERT_EQ(call(0x16, dispatcher, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, probe.session, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, original, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, sm, 0, 0, 0).x[0], 0);
+}
+
+typedef struct reply_probe {
+    unsigned destroys;
+    uint32_t source_handle, staged_copy;
+} reply_probe;
+
+static void destroy_reply_child(hos_object *obj) {
+    reply_probe *probe = obj->ctx;
+    probe->destroys++;
+}
+
+static hos_result reply_child_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
+    return hos_ipc_unimplemented(obj, ctx);
+}
+
+static hos_result reply_probe_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
+    static const hos_service_class child = {
+        .name = "reply-child",
+        .dispatch = reply_child_dispatch,
+        .destroy = destroy_reply_child,
+    };
+    reply_probe *probe = obj->ctx;
+    unsigned count = ctx->cmd == 1 ? 2 : 1;
+    for (unsigned i = 0; i < count; i++) {
+        hos_result r = hos_ipc_return_object(ctx, hos_ipc_object_new(&child, probe));
+        if (HOS_FAILED(r)) {
+            return r;
+        }
+    }
+    if (ctx->cmd == 2) {
+        probe->staged_copy = hos_ipc_copy_handle(probe->source_handle);
+        if (!probe->staged_copy) {
+            return HOS_KERNEL_OUT_OF_RESOURCE;
+        }
+        ctx->copy_handles[ctx->num_copy++] = probe->staged_copy;
+        uint8_t oversized[HOS_IPC_OUT_MAX] = {0};
+        hos_ipc_out_write(ctx, oversized, sizeof(oversized));
+    }
+    return HOS_RESULT_SUCCESS;
+}
+
+static const hos_service_class g_reply_probe_service = {.name = "reply-probe", .dispatch = reply_probe_dispatch};
+
+TEST(ipc_failed_encoding_discards_unpublished_cmif_and_tipc_replies) {
+    static reply_probe probe;
+    init_once();
+    ASSERT_EQ(hos_ipc_register_service("t:reply", &g_reply_probe_service, &probe), 0);
+    uint32_t sm = connect_sm();
+    uint32_t session = get_service(sm, "t:reply");
+    ASSERT_NE(session, 0);
+    hos_svc_regs event = call(0x45, 0, 0, 0, 0); /* CreateEvent */
+    ASSERT_EQ(event.x[0], 0);
+    probe.source_handle = (uint32_t)event.x[2];
+    uint32_t *tls = hos_cpu_current_tls();
+    const uint32_t types[] = {IPC_TYPE_REQUEST, IPC_TYPE_TIPC(2)};
+
+    for (unsigned i = 0; i < sizeof(types) / sizeof(*types); i++) {
+        ipc_request req = {.type = types[i], .cmd = 2};
+        uint8_t request[0x100];
+        ipc_write_request(tls, &req);
+        memcpy(request, tls, sizeof(request));
+
+        hos_svc_regs result = call(0x21, session, 0, 0, 0);
+
+        ASSERT_EQ(result.x[0], HOS_KERNEL_OUT_OF_RANGE);
+        ASSERT_MEM_EQ(tls, request, sizeof(request));
+        ASSERT_EQ(probe.destroys, i + 1);
+        ASSERT_NE(probe.staged_copy, 0);
+        ASSERT_EQ(call(0x16, probe.staged_copy, 0, 0, 0).x[0], HOS_KERNEL_INVALID_HANDLE);
+    }
+    ASSERT_EQ(call(0x16, probe.source_handle, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, event.x[1], 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, session, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, sm, 0, 0, 0).x[0], 0);
+}
+
+TEST(ipc_domain_exhaustion_rolls_back_all_unpublished_ids) {
+    static reply_probe probe;
+    init_once();
+    ASSERT_EQ(hos_ipc_register_service("t:space", &g_reply_probe_service, &probe), 0);
+    uint32_t sm = connect_sm();
+    uint32_t session = get_service(sm, "t:space");
+    ASSERT_NE(session, 0);
+    ipc_response resp;
+    ipc_request req = {.type = IPC_TYPE_CONTROL, .cmd = 0};
+    ASSERT_EQ(ipc_call(session, &req, &resp), 0);
+    uint32_t root_id = resp.data[0];
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .domain = 1, .domain_cmd = 1, .object_id = root_id};
+    uint32_t last_id = 0;
+    uint32_t result;
+    while ((result = ipc_call(session, &req, &resp)) == 0) {
+        ASSERT_EQ(resp.num_objects, 1);
+        last_id = resp.object_ids[0];
+    }
+    ASSERT_EQ(result, HOS_KERNEL_OUT_OF_RESOURCE);
+    ASSERT_NE(last_id, 0);
+    req.domain_cmd = 2;
+    req.object_id = last_id;
+    ASSERT_EQ(ipc_call(session, &req, &resp), 0);
+    unsigned destroys = probe.destroys;
+
+    req.domain_cmd = 1;
+    req.object_id = root_id;
+    req.cmd = 1; /* Allocate two objects when only one slot is free. */
+    result = ipc_call(session, &req, &resp);
+
+    ASSERT_EQ(result, HOS_KERNEL_OUT_OF_RESOURCE);
+    ASSERT_EQ(probe.destroys, destroys + 2);
+    req.cmd = 0;
+    ASSERT_EQ(ipc_call(session, &req, &resp), 0);
+    ASSERT_EQ(resp.num_objects, 1);
+    ASSERT_EQ(resp.object_ids[0], last_id);
+    ASSERT_EQ(call(0x16, session, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, sm, 0, 0, 0).x[0], 0);
+}
+
+static void check_fsp_writer_exclusion(const char *host_path) {
+    uint32_t sm = connect_sm();
+    uint32_t fsp = get_service(sm, "fsp-srv");
+    ASSERT_NE(fsp, 0);
+    ipc_request req = {.type = IPC_TYPE_REQUEST, .cmd = 18}; /* OpenSdCardFileSystem */
+    ipc_response resp;
+    ASSERT_EQ(ipc_call(fsp, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t fs = resp.move_handles[0];
+
+    hos_svc_regs heap = call(0x01, 0, 0x200000, 0, 0);
+    ASSERT_EQ(heap.x[0], 0);
+    char *path = (char *)heap.x[1];
+    memset(path, 0, 0x301);
+    memcpy(path, "/data", sizeof("/data"));
+    FILE *seed = fopen(host_path, "wb");
+    ASSERT_TRUE(seed);
+    ASSERT_TRUE(fputs("keep", seed) >= 0);
+    ASSERT_EQ(fclose(seed), 0);
+
+    uint32_t mode = 3; /* read and write */
+    req = (ipc_request){.type = IPC_TYPE_REQUEST, .cmd = 8, .data = &mode, .data_size = sizeof(mode),
+                        .x_buf = path, .x_size = 0x301};
+    ASSERT_EQ(ipc_call(fs, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    uint32_t writer = resp.move_handles[0];
+    ASSERT_EQ(ipc_call(fs, &req, &resp), HOS_RESULT_MAKE(2, 7)); /* TargetLocked */
+    ASSERT_EQ(resp.num_move, 0);
+    struct {
+        uint32_t options, pad;
+        int64_t size;
+    } create = {.size = 1};
+    ipc_request create_req = {.type = IPC_TYPE_REQUEST, .cmd = 0, .data = &create,
+                               .data_size = sizeof(create), .x_buf = path, .x_size = 0x301};
+    ASSERT_EQ(ipc_call(fs, &create_req, &resp), HOS_RESULT_MAKE(2, 2)); /* PathAlreadyExists */
+    ASSERT_EQ(call(0x16, writer, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(ipc_call(fs, &req, &resp), 0);
+    ASSERT_EQ(resp.num_move, 1);
+    ASSERT_EQ(call(0x16, resp.move_handles[0], 0, 0, 0).x[0], 0);
+
+    char contents[sizeof("keep")] = {0};
+    FILE *readback = fopen(host_path, "rb");
+    ASSERT_TRUE(readback);
+    ASSERT_TRUE(fgets(contents, sizeof(contents), readback));
+    ASSERT_EQ(fclose(readback), 0);
+    ASSERT_STR_EQ(contents, "keep");
+    ASSERT_EQ(call(0x16, fs, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, fsp, 0, 0, 0).x[0], 0);
+    ASSERT_EQ(call(0x16, sm, 0, 0, 0).x[0], 0);
+}
+
+TEST(ipc_fsp_excludes_second_writer_until_close) {
+    init_once();
+    char directory[] = "/tmp/s2pc-fsp-writer-XXXXXX";
+    ASSERT_TRUE(mkdtemp(directory));
+    char host_path[sizeof(directory) + sizeof("/data")];
+    snprintf(host_path, sizeof(host_path), "%s/data", directory);
+    const char *previous = getenv("HOS_SDMC");
+    char *saved = previous ? strdup(previous) : NULL;
+    ASSERT_TRUE(!previous || saved);
+
+    int configured = setenv("HOS_SDMC", directory, 1);
+    if (configured == 0) {
+        check_fsp_writer_exclusion(host_path);
+    }
+    int restored = saved ? setenv("HOS_SDMC", saved, 1) : unsetenv("HOS_SDMC");
+    free(saved);
+    int removed_file = unlink(host_path) == 0 || errno == ENOENT;
+    int removed_directory = rmdir(directory);
+    ASSERT_EQ(restored, 0);
+    ASSERT_EQ(configured, 0);
+    ASSERT_TRUE(removed_file);
+    ASSERT_EQ(removed_directory, 0);
 }
 
 /* The services a save manager or a launcher asks for on a console with nothing

@@ -74,6 +74,20 @@ hos_thread *hos_thread_acquire(uint32_t handle) {
     return t;
 }
 
+hos_session *hos_session_acquire(uint32_t handle) {
+    if (handle < HANDLE_BASE || handle - HANDLE_BASE >= HANDLE_COUNT) {
+        return NULL;
+    }
+    pthread_mutex_lock(&g_lock);
+    handle_slot *slot = &g_slots[handle - HANDLE_BASE];
+    hos_session *session = slot->type == HOS_OBJ_SESSION ? slot->obj : NULL;
+    if (session) {
+        hos_session_retain(session);
+    }
+    pthread_mutex_unlock(&g_lock);
+    return session;
+}
+
 hos_result hos_handle_take(uint32_t handle, hos_obj_type *type, void **obj) {
     *type = HOS_OBJ_NONE;
     *obj = NULL;
@@ -98,21 +112,31 @@ hos_result hos_handle_close(uint32_t handle) {
 }
 
 uint32_t hos_ipc_copy_handle(uint32_t handle) {
-    hos_obj_type type;
-    void *obj = hos_handle_lookup(handle, &type);
-    if (!obj) {
+    if (handle < HANDLE_BASE || handle - HANDLE_BASE >= HANDLE_COUNT) {
         return 0;
     }
-    switch (type) {
+    pthread_mutex_lock(&g_lock);
+    handle_slot slot = g_slots[handle - HANDLE_BASE];
+    switch (slot.type) {
     case HOS_OBJ_READABLE_EVENT:
     case HOS_OBJ_WRITABLE_EVENT:
-        __atomic_add_fetch(&((hos_event *)obj)->refs, 1, __ATOMIC_SEQ_CST);
+        __atomic_add_fetch(&((hos_event *)slot.obj)->refs, 1, __ATOMIC_SEQ_CST);
         break;
     case HOS_OBJ_SHARED_MEMORY:
-        __atomic_add_fetch(&((hos_shmem *)obj)->refs, 1, __ATOMIC_SEQ_CST);
+        __atomic_add_fetch(&((hos_shmem *)slot.obj)->refs, 1, __ATOMIC_SEQ_CST);
         break;
     default:
+        pthread_mutex_unlock(&g_lock);
         return 0;
     }
-    return hos_handle_alloc(type, obj);
+    pthread_mutex_unlock(&g_lock);
+    uint32_t copy = hos_handle_alloc(slot.type, slot.obj);
+    if (!copy) {
+        if (slot.type == HOS_OBJ_SHARED_MEMORY) {
+            hos_shmem_release(slot.obj);
+        } else {
+            hos_event_release(slot.obj);
+        }
+    }
+    return copy;
 }

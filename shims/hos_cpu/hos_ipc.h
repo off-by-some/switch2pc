@@ -60,6 +60,8 @@ struct hos_ipc_ctx {
     /* Outputs, filled by the dispatch function. */
     uint8_t out[HOS_IPC_OUT_MAX];
     size_t out_size;
+    /* The reply owns these guest handles and closes them if publication fails.
+     * Put a fresh duplicate here when the service needs to retain its handle. */
     uint32_t copy_handles[HOS_IPC_MAX_HANDLES];
     uint32_t move_handles[HOS_IPC_MAX_HANDLES];
     uint32_t num_copy, num_move;

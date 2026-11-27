@@ -146,15 +146,12 @@ void svc_get_current_processor_number(hos_svc_regs *r) {
     r->x[0] = (uint64_t)(cpu < 0 ? 0 : cpu & 3);
 }
 
-/* svcCloseHandle(w0): drop the handle and release whatever it referenced. */
-void svc_close_handle(hos_svc_regs *r) {
-    uint32_t h = (uint32_t)r->x[0];
+hos_result hos_handle_release(uint32_t h) {
     hos_obj_type type;
     void *obj;
     hos_result res = hos_handle_take(h, &type, &obj);
     if (HOS_FAILED(res) || !obj) {
-        r->x[0] = res;
-        return;
+        return res;
     }
     switch (type) {
     case HOS_OBJ_THREAD:
@@ -176,7 +173,12 @@ void svc_close_handle(hos_svc_regs *r) {
     default:
         break;
     }
-    r->x[0] = HOS_RESULT_SUCCESS;
+    return HOS_RESULT_SUCCESS;
+}
+
+/* svcCloseHandle(w0): drop the handle and release whatever it referenced. */
+void svc_close_handle(hos_svc_regs *r) {
+    r->x[0] = hos_handle_release((uint32_t)r->x[0]);
 }
 
 void svc_get_process_id(hos_svc_regs *r) {

@@ -141,8 +141,10 @@ HOS_HIDDEN uint32_t hos_handle_alloc(hos_obj_type type, void *obj);
 HOS_HIDDEN void *hos_handle_get(uint32_t handle, hos_obj_type type);
 HOS_HIDDEN void *hos_handle_lookup(uint32_t handle, hos_obj_type *type);
 HOS_HIDDEN hos_result hos_handle_close(uint32_t handle);
+HOS_HIDDEN hos_result hos_handle_release(uint32_t handle);
 HOS_HIDDEN hos_result hos_handle_take(uint32_t handle, hos_obj_type *type, void **obj);
 HOS_HIDDEN hos_thread *hos_thread_acquire(uint32_t handle);
+HOS_HIDDEN hos_session *hos_session_acquire(uint32_t handle);
 
 /* mem_regions.c */
 HOS_HIDDEN hos_result hos_mem_init(void);
@@ -158,6 +160,7 @@ HOS_HIDDEN void hos_event_signal(hos_event *e);
 
 /* ipc.c */
 HOS_HIDDEN hos_result hos_ipc_init(void);
+HOS_HIDDEN void hos_session_retain(hos_session *s);
 HOS_HIDDEN void hos_session_close(hos_session *s);
 HOS_HIDDEN hos_result hos_ipc_connect_named_port(const char *name, uint32_t *out_handle);
 HOS_HIDDEN hos_result hos_ipc_send_sync(hos_session *s, uint32_t *tls_buf);

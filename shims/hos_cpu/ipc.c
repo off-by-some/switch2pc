@@ -1,11 +1,12 @@
 /*
  * IPC transport: sessions, domains, CMIF/TIPC framing and the service
- * registry. One lock serialises every request; services are simple enough
- * that this costs nothing yet.
+ * registry. The IPC lock protects domain conversion and every table access.
+ * A service can drop it around blocking work, so dispatch retains its objects.
  */
 
 #include <inttypes.h>
 #include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 
@@ -32,10 +33,15 @@ enum {
 
 #define POINTER_BUFFER_SIZE 0x8000
 
+typedef struct hos_domain {
+    unsigned refs;
+    hos_object *objs[DOMAIN_MAX_OBJS]; /* domain object id = index + 1 */
+} hos_domain;
+
 struct hos_session {
     hos_object *root;
-    int is_domain;
-    hos_object *objs[DOMAIN_MAX_OBJS]; /* domain object id = index + 1 */
+    unsigned refs;
+    hos_domain *domain;
     struct hos_session *next_free;
 };
 
@@ -187,14 +193,19 @@ static hos_session *session_new(hos_object *root) {
     }
     memset(s, 0, sizeof(*s));
     s->root = root;
+    s->refs = 1;
     return s;
 }
 
-uint32_t hos_ipc_session_create(hos_object *obj) {
+static uint32_t session_create(hos_object *obj, hos_domain *domain) {
     hos_session *s = session_new(obj);
     if (!s) {
         hos_ipc_object_unref(obj);
         return 0;
+    }
+    if (domain) {
+        __atomic_add_fetch(&domain->refs, 1, __ATOMIC_RELAXED);
+        s->domain = domain;
     }
     uint32_t h = hos_handle_alloc(HOS_OBJ_SESSION, s);
     if (!h) {
@@ -203,14 +214,28 @@ uint32_t hos_ipc_session_create(hos_object *obj) {
     return h;
 }
 
+uint32_t hos_ipc_session_create(hos_object *obj) {
+    return session_create(obj, NULL);
+}
+
+void hos_session_retain(hos_session *s) {
+    __atomic_add_fetch(&s->refs, 1, __ATOMIC_RELAXED);
+}
+
 void hos_session_close(hos_session *s) {
-    if (s->is_domain) {
+    if (__atomic_sub_fetch(&s->refs, 1, __ATOMIC_ACQ_REL)) {
+        return;
+    }
+    hos_domain *domain = s->domain;
+    /* Each in-flight request owns its session. Only the last session can
+     * destroy the table, after every request has finished using it. */
+    if (domain && !__atomic_sub_fetch(&domain->refs, 1, __ATOMIC_ACQ_REL)) {
         for (int i = 0; i < DOMAIN_MAX_OBJS; i++) {
-            if (s->objs[i]) {
-                hos_ipc_object_unref(s->objs[i]);
-                s->objs[i] = NULL;
+            if (domain->objs[i]) {
+                hos_ipc_object_unref(domain->objs[i]);
             }
         }
+        free(domain);
     }
     hos_ipc_object_unref(s->root);
     pthread_mutex_lock(&g_pool_lock);
@@ -220,21 +245,22 @@ void hos_session_close(hos_session *s) {
     pthread_mutex_unlock(&g_pool_lock);
 }
 
-static int domain_add(hos_session *s, hos_object *o) {
+/* Domain table access requires g_lock while a session owns the domain. */
+static int domain_add(hos_domain *domain, hos_object *o) {
     for (int i = 0; i < DOMAIN_MAX_OBJS; i++) {
-        if (!s->objs[i]) {
-            s->objs[i] = o;
+        if (!domain->objs[i]) {
+            domain->objs[i] = o;
             return i + 1;
         }
     }
     return 0;
 }
 
-static hos_object *domain_get(hos_session *s, uint32_t id) {
-    if (id == 0 || id > DOMAIN_MAX_OBJS) {
+static hos_object *domain_get(hos_domain *domain, uint32_t id) {
+    if (!domain || id == 0 || id > DOMAIN_MAX_OBJS) {
         return NULL;
     }
-    return s->objs[id - 1];
+    return domain->objs[id - 1];
 }
 
 /* ---- helpers for service code ---------------------------------------------- */
@@ -293,67 +319,92 @@ static void ctx_from_msg(hos_ipc_ctx *ctx, const hipc_msg *m) {
     ctx->pid = m->pid;
 }
 
-/* Finish a CMIF response: out objects become ids (domain) or move handles. */
-static hos_result write_cmif_reply(hos_session *s, uint32_t *buf, hos_ipc_ctx *ctx,
-                                   hos_result result, int domain_reply) {
-    uint32_t out_words = (uint32_t)((ctx->out_size + 3) / 4);
-    uint32_t ids[HOS_IPC_MAX_OBJECTS];
-    uint32_t num_ids = 0;
-
+/* Discard unpublished interfaces, including handles created by the service. */
+static void discard_reply_objects(hos_ipc_ctx *ctx) {
+    for (uint32_t i = 0; i < ctx->num_copy; i++) {
+        hos_handle_release(ctx->copy_handles[i]);
+    }
+    for (uint32_t i = 0; i < ctx->num_move; i++) {
+        hos_handle_release(ctx->move_handles[i]);
+    }
     for (uint32_t i = 0; i < ctx->num_out_objects; i++) {
-        hos_object *o = ctx->out_objects[i];
-        if (domain_reply) {
-            int id = domain_add(s, o);
-            if (!id) {
-                hos_ipc_object_unref(o);
-                HOS_LOGE(MOD, "domain full");
-                continue;
-            }
-            ids[num_ids++] = (uint32_t)id;
-        } else {
-            uint32_t h = hos_ipc_session_create(o);
-            if (h && ctx->num_move < HOS_IPC_MAX_HANDLES) {
-                ctx->move_handles[ctx->num_move++] = h;
-            }
-        }
+        hos_ipc_object_unref(ctx->out_objects[i]);
     }
-
-    uint32_t payload_words = (domain_reply ? 4 : 0) + 4 + out_words + num_ids;
-    uint32_t *p = hipc_write_header(buf, TLS_IPC_WORDS, 0, ctx->copy_handles, ctx->num_copy,
-                                    ctx->move_handles, ctx->num_move, payload_words, 1);
-    if (!p) {
-        HOS_LOGE(MOD, "response does not fit in the TLS buffer");
-        return HOS_KERNEL_OUT_OF_RANGE;
-    }
-    if (domain_reply) {
-        p[0] = num_ids;
-        p += 4;
-    }
-    p[0] = CMIF_MAGIC_SFCO;
-    p[1] = 0;
-    p[2] = result;
-    p[3] = 0;
-    memcpy(p + 4, ctx->out, ctx->out_size);
-    memcpy(p + 4 + out_words, ids, num_ids * 4);
-    return HOS_RESULT_SUCCESS;
+    ctx->num_copy = 0;
+    ctx->num_move = 0;
+    ctx->num_out_objects = 0;
 }
 
-static hos_result write_tipc_reply(uint32_t *buf, hos_ipc_ctx *ctx, hos_result result) {
+/* Build the entire reply before committing it to the guest's IPC buffer. */
+static hos_result write_reply(uint32_t *buf, hos_ipc_ctx *ctx, hos_result result,
+                              hos_domain *domain) {
+    if (HOS_FAILED(result)) {
+        discard_reply_objects(ctx);
+    }
+    if (!domain && ctx->num_out_objects > HOS_IPC_MAX_HANDLES - ctx->num_move) {
+        discard_reply_objects(ctx);
+        return HOS_KERNEL_OUT_OF_RANGE;
+    }
+
+    uint32_t ids[HOS_IPC_MAX_OBJECTS];
+    uint32_t num_ids = 0;
+    hos_result failure = HOS_KERNEL_OUT_OF_RESOURCE;
     for (uint32_t i = 0; i < ctx->num_out_objects; i++) {
-        uint32_t h = hos_ipc_session_create(ctx->out_objects[i]);
-        if (h && ctx->num_move < HOS_IPC_MAX_HANDLES) {
+        hos_object *obj = ctx->out_objects[i];
+        if (domain) {
+            int id = domain_add(domain, obj);
+            if (!id) {
+                goto rollback;
+            }
+            ids[num_ids++] = (uint32_t)id;
+            ctx->out_objects[i] = NULL;
+        } else {
+            /* session_create consumes the reference even on failure. */
+            ctx->out_objects[i] = NULL;
+            uint32_t h = hos_ipc_session_create(obj);
+            if (!h) {
+                goto rollback;
+            }
             ctx->move_handles[ctx->num_move++] = h;
         }
     }
+
     uint32_t out_words = (uint32_t)((ctx->out_size + 3) / 4);
-    uint32_t *p = hipc_write_header(buf, TLS_IPC_WORDS, 0, ctx->copy_handles, ctx->num_copy,
-                                    ctx->move_handles, ctx->num_move, 1 + out_words, 0);
+    uint32_t header_words = ctx->tipc ? 1 : 4;
+    uint32_t payload_words = (domain ? 4 : 0) + header_words + out_words + num_ids;
+    uint32_t reply[TLS_IPC_WORDS];
+    memcpy(reply, buf, sizeof(reply));
+    uint32_t *p = hipc_write_header(reply, TLS_IPC_WORDS, 0, ctx->copy_handles, ctx->num_copy,
+                                    ctx->move_handles, ctx->num_move, payload_words, !ctx->tipc);
     if (!p) {
-        return HOS_KERNEL_OUT_OF_RANGE;
+        HOS_LOGW(MOD, "response does not fit in the TLS buffer");
+        failure = HOS_KERNEL_OUT_OF_RANGE;
+        goto rollback;
     }
-    p[0] = result;
-    memcpy(p + 1, ctx->out, ctx->out_size);
+    if (domain) {
+        p[0] = num_ids;
+        p += 4;
+    }
+    if (ctx->tipc) {
+        p[0] = result;
+    } else {
+        p[0] = CMIF_MAGIC_SFCO;
+        p[2] = result;
+    }
+    memcpy(p + header_words, ctx->out, ctx->out_size);
+    memcpy(p + header_words + out_words, ids, num_ids * sizeof(*ids));
+    memcpy(buf, reply, sizeof(reply));
     return HOS_RESULT_SUCCESS;
+
+rollback:
+    for (uint32_t i = 0; i < num_ids; i++) {
+        hos_object **slot = &domain->objs[ids[i] - 1];
+        hos_object *obj = *slot;
+        *slot = NULL;
+        hos_ipc_object_unref(obj);
+    }
+    discard_reply_objects(ctx);
+    return failure;
 }
 
 static hos_result handle_control(hos_session *s, uint32_t *buf, hipc_msg *m) {
@@ -369,13 +420,19 @@ static hos_result handle_control(hos_session *s, uint32_t *buf, hipc_msg *m) {
 
     switch (ctx.cmd) {
     case CTRL_CONVERT_TO_DOMAIN: {
-        if (s->is_domain) {
+        if (s->domain) {
             res = HOS_KERNEL_INVALID_STATE;
             break;
         }
-        s->is_domain = 1;
+        hos_domain *domain = calloc(1, sizeof(*domain));
+        if (!domain) {
+            res = HOS_KERNEL_OUT_OF_MEMORY;
+            break;
+        }
+        domain->refs = 1;
         object_ref(s->root);
-        uint32_t id = (uint32_t)domain_add(s, s->root);
+        uint32_t id = (uint32_t)domain_add(domain, s->root);
+        s->domain = domain;
         hos_ipc_out_write(&ctx, &id, 4);
         HOS_LOGD(MOD, "%s: converted to domain", s->root->cls->name);
         break;
@@ -383,20 +440,29 @@ static hos_result handle_control(hos_session *s, uint32_t *buf, hipc_msg *m) {
     case CTRL_COPY_FROM_DOMAIN: {
         uint32_t id = 0;
         hos_ipc_in_read(&ctx, 0, &id, 4);
-        hos_object *o = s->is_domain ? domain_get(s, id) : NULL;
+        hos_object *o = domain_get(s->domain, id);
         if (!o) {
             res = HOS_KERNEL_NOT_FOUND;
             break;
         }
         object_ref(o);
         uint32_t h = hos_ipc_session_create(o);
+        if (!h) {
+            res = HOS_KERNEL_OUT_OF_RESOURCE;
+            break;
+        }
         ctx.move_handles[ctx.num_move++] = h;
         break;
     }
     case CTRL_CLONE:
     case CTRL_CLONE_EX: {
+        /* Independent sessions share the domain's object IDs and lifetime. */
         object_ref(s->root);
-        uint32_t h = hos_ipc_session_create(s->root);
+        uint32_t h = session_create(s->root, s->domain);
+        if (!h) {
+            res = HOS_KERNEL_OUT_OF_RESOURCE;
+            break;
+        }
         ctx.move_handles[ctx.num_move++] = h;
         break;
     }
@@ -410,7 +476,7 @@ static hos_result handle_control(hos_session *s, uint32_t *buf, hipc_msg *m) {
         res = HOS_KERNEL_NOT_IMPLEMENTED;
         break;
     }
-    return write_cmif_reply(s, buf, &ctx, res, 0);
+    return write_reply(buf, &ctx, res, NULL);
 }
 
 static hos_result handle_request(hos_session *s, uint32_t *buf, hipc_msg *m) {
@@ -419,9 +485,9 @@ static hos_result handle_request(hos_session *s, uint32_t *buf, hipc_msg *m) {
     uint32_t *p = m->data;
     uint32_t words = m->data_words;
     hos_object *target = s->root;
-    int domain_reply = 0;
+    hos_domain *domain = s->domain;
 
-    if (s->is_domain) {
+    if (domain) {
         if (words < 4) {
             return HOS_KERNEL_INVALID_COMBINATION;
         }
@@ -429,21 +495,20 @@ static hos_result handle_request(hos_session *s, uint32_t *buf, hipc_msg *m) {
         memcpy(&dh, p, sizeof(dh));
         p += 4;
         words -= 4;
-        domain_reply = 1;
         if (dh.cmd == 2) {
             /* close a domain object */
-            hos_object *o = domain_get(s, dh.object_id);
+            hos_object *o = domain_get(domain, dh.object_id);
             if (o) {
-                s->objs[dh.object_id - 1] = NULL;
+                domain->objs[dh.object_id - 1] = NULL;
                 hos_ipc_object_unref(o);
             }
             ctx.out_size = 0;
-            return write_cmif_reply(s, buf, &ctx, HOS_RESULT_SUCCESS, 1);
+            return write_reply(buf, &ctx, HOS_RESULT_SUCCESS, domain);
         }
-        target = domain_get(s, dh.object_id);
+        target = domain_get(domain, dh.object_id);
         if (!target) {
             HOS_LOGW(MOD, "domain object %u does not exist", dh.object_id);
-            return write_cmif_reply(s, buf, &ctx, HOS_KERNEL_NOT_FOUND, 1);
+            return write_reply(buf, &ctx, HOS_KERNEL_NOT_FOUND, domain);
         }
         uint32_t payload_words = dh.data_payload_size / 4;
         if (payload_words > words) {
@@ -455,7 +520,7 @@ static hos_result handle_request(hos_session *s, uint32_t *buf, hipc_msg *m) {
             ctx.num_in_objects = HOS_IPC_MAX_OBJECTS;
         }
         for (uint32_t i = 0; i < ctx.num_in_objects && payload_words + i < words; i++) {
-            ctx.in_objects[i] = domain_get(s, objs[i]);
+            ctx.in_objects[i] = domain_get(domain, objs[i]);
         }
         words = payload_words;
     }
@@ -469,8 +534,21 @@ static hos_result handle_request(hos_session *s, uint32_t *buf, hipc_msg *m) {
     ctx.in_size = (words - 4) * 4;
 
     HOS_LOGT(MOD, "%s cmd %u (%zu bytes in)", target->cls->name, ctx.cmd, ctx.in_size);
+    object_ref(target);
+    for (uint32_t i = 0; i < ctx.num_in_objects; i++) {
+        if (ctx.in_objects[i]) {
+            object_ref(ctx.in_objects[i]);
+        }
+    }
     hos_result res = target->cls->dispatch(target, &ctx);
-    return write_cmif_reply(s, buf, &ctx, res, domain_reply);
+    res = write_reply(buf, &ctx, res, domain);
+    for (uint32_t i = 0; i < ctx.num_in_objects; i++) {
+        if (ctx.in_objects[i]) {
+            hos_ipc_object_unref(ctx.in_objects[i]);
+        }
+    }
+    hos_ipc_object_unref(target);
+    return res;
 }
 
 static hos_result handle_tipc(hos_session *s, uint32_t *buf, hipc_msg *m) {
@@ -482,7 +560,7 @@ static hos_result handle_tipc(hos_session *s, uint32_t *buf, hipc_msg *m) {
     ctx.in_size = m->raw_words * 4;
     HOS_LOGT(MOD, "%s tipc cmd %u (%zu bytes in)", s->root->cls->name, ctx.cmd, ctx.in_size);
     hos_result res = s->root->cls->dispatch(s->root, &ctx);
-    return write_tipc_reply(buf, &ctx, res);
+    return write_reply(buf, &ctx, res, NULL);
 }
 
 hos_result hos_ipc_send_sync(hos_session *s, uint32_t *tls_buf) {
@@ -569,14 +647,16 @@ void svc_connect_to_named_port(hos_svc_regs *r) {
 }
 
 void svc_send_sync_request(hos_svc_regs *r) {
-    hos_session *s = hos_handle_get((uint32_t)r->x[0], HOS_OBJ_SESSION);
+    hos_session *s = hos_session_acquire((uint32_t)r->x[0]);
     if (!s) {
         r->x[0] = HOS_KERNEL_INVALID_HANDLE;
         return;
     }
     if (!hos_current_thread) {
         r->x[0] = HOS_KERNEL_INVALID_STATE;
+        hos_session_close(s);
         return;
     }
     r->x[0] = hos_ipc_send_sync(s, (uint32_t *)(hos_current_thread->tls + HOS_TLS_IPC_BUFFER));
+    hos_session_close(s);
 }
