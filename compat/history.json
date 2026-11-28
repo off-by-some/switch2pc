@@ -583,5 +583,31 @@
    "runs": 22
   },
   "total": 26
+ },
+ {
+  "date": "2026-11-27",
+  "generated_at": "2026-11-27T11:50:53Z",
+  "switch2pc_commit": "77bb5e5",
+  "counts": {
+   "build-failed": 0,
+   "crash": 1,
+   "boots": 0,
+   "renders": 3,
+   "runs": 22
+  },
+  "total": 26
+ },
+ {
+  "date": "2026-11-28",
+  "generated_at": "2026-11-28T11:25:14Z",
+  "switch2pc_commit": "80fe3fe",
+  "counts": {
+   "build-failed": 0,
+   "crash": 1,
+   "boots": 0,
+   "renders": 3,
+   "runs": 22
+  },
+  "total": 26
  }
 ]

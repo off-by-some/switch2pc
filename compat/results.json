@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-26T11:58:06Z",
- "switch2pc_commit": "53f5478",
+ "generated_at": "2026-11-28T11:25:14Z",
+ "switch2pc_commit": "80fe3fe",
  "counts": {
   "build-failed": 0,
   "crash": 1,
@@ -18,7 +18,7 @@
    "category": "demo",
    "notes": "libnx console template: prints to the console and exits on Plus.",
    "level": "runs",
-   "frames": 2569,
+   "frames": 2591,
    "seconds": 5.0,
    "exit_status": 0,
    "blockers": [],
@@ -29,15 +29,15 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/libnx-application.nro\", entries at 0x8028000",
     "[s2pc hosrun] I: 1 module, 206 patches (23 svc, 11 counter), 0 relocations (0 unresolved, 0 relr applied, 368 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.ZLIDnF5FH5/input.txt: 1 steps",
-    "[s2pc input] I: script: exit at 5005 ms",
+    "[s2pc input] I: input script /tmp/tmp.xWWkz4CFDu/input.txt: 1 steps",
+    "[s2pc input] I: script: exit at 5007 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 2569"
+    "[s2pc vi   ] I: frames presented: 2591"
    ],
    "thumbnail": "docs/compat/libnx-application.png",
    "build_seconds": 1,
-   "frame": "frame_2560.ppm"
+   "frame": "frame_2590.ppm"
   },
   {
    "name": "sdl2-simple",
@@ -48,7 +48,7 @@
    "category": "demo",
    "notes": "SDL2 renderer (devkitPro's Switch SDL2, GL-backed) drawing coloured rectangles; SDL turns the applet exit request into SDL_QUIT, which this example ignores, so the input script presses Plus, its own exit button.",
    "level": "runs",
-   "frames": 144,
+   "frames": 143,
    "seconds": 6.1,
    "exit_status": 0,
    "blockers": [
@@ -64,11 +64,11 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/sdl2-simple.nro\", entries at 0x867f000",
     "[s2pc hosrun] I: 1 module, 256 patches (29 svc, 17 counter), 0 relocations (0 unresolved, 0 relr applied, 17163 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.TFN2np9HXh/input.txt: 3 steps",
+    "[s2pc input] I: input script /tmp/tmp.9D9yifzhXu/input.txt: 3 steps",
     "[s2pc ipc  ] W: applet:ILibraryAppletCreator: command 0 not implemented (in 8 bytes, 0 buffers)",
     "[s2pc draw ] I: fragment stage on 4 threads",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 144"
+    "[s2pc vi   ] I: frames presented: 143"
    ],
    "thumbnail": "docs/compat/sdl2-simple.png",
    "build_seconds": 2,
@@ -83,7 +83,7 @@
    "category": "utility",
    "notes": "The homebrew menu: software-rendered framebuffer, lists sdmc:/switch, nxlink listener.",
    "level": "runs",
-   "frames": 394,
+   "frames": 392,
    "seconds": 8.0,
    "exit_status": 0,
    "blockers": [
@@ -100,13 +100,13 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/hbmenu.nro\", entries at 0x8260000",
     "[s2pc hosrun] I: 1 module, 290 patches (29 svc, 17 counter), 0 relocations (0 unresolved, 0 relr applied, 3083 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.oCRHIKKBS5/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.7q2xxCyigW/input.txt: 1 steps",
     "[s2pc sm   ] W: GetService(ts): not registered",
     "[s2pc pl   ] I: shared font: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf (759720 bytes)",
-    "[s2pc input] I: script: exit at 8007 ms",
+    "[s2pc input] I: script: exit at 8004 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 394"
+    "[s2pc vi   ] I: frames presented: 392"
    ],
    "thumbnail": "docs/compat/hbmenu.png",
    "build_seconds": 6,
@@ -121,8 +121,8 @@
    "category": "demo",
    "notes": "OpenGL ES through Mesa (nouveau) and EGL: one shaded triangle.",
    "level": "runs",
-   "frames": 2091,
-   "seconds": 8.1,
+   "frames": 2098,
+   "seconds": 8.0,
    "exit_status": 0,
    "blockers": [],
    "crash": null,
@@ -132,12 +132,12 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/opengl-triangle.nro\", entries at 0x85aa000",
     "[s2pc hosrun] I: 1 module, 215 patches (24 svc, 12 counter), 0 relocations (0 unresolved, 0 relr applied, 17256 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.izjTGFAeM6/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.SzkUzRJAN6/input.txt: 1 steps",
     "[s2pc draw ] I: fragment stage on 4 threads",
-    "[s2pc input] I: script: exit at 8013 ms",
+    "[s2pc input] I: script: exit at 8002 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 2091"
+    "[s2pc vi   ] I: frames presented: 2098"
    ],
    "thumbnail": "docs/compat/opengl-triangle.png",
    "build_seconds": 1,
@@ -152,7 +152,7 @@
    "category": "demo",
    "notes": "audout: plays tones when buttons are pressed (console UI).",
    "level": "runs",
-   "frames": 4126,
+   "frames": 4056,
    "seconds": 8.0,
    "exit_status": 0,
    "blockers": [],
@@ -163,15 +163,15 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/playtone.nro\", entries at 0x8036000",
     "[s2pc hosrun] I: 1 module, 219 patches (24 svc, 11 counter), 0 relocations (0 unresolved, 0 relr applied, 387 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.4ByXFvXMAa/input.txt: 5 steps",
-    "[s2pc input] I: script: exit at 8004 ms",
+    "[s2pc input] I: input script /tmp/tmp.NVgtLVvET4/input.txt: 5 steps",
+    "[s2pc input] I: script: exit at 8007 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 4126"
+    "[s2pc vi   ] I: frames presented: 4056"
    ],
    "thumbnail": "docs/compat/playtone.png",
    "build_seconds": 1,
-   "frame": "frame_4120.ppm"
+   "frame": "frame_4050.ppm"
   },
   {
    "name": "deko-basic",
@@ -182,7 +182,7 @@
    "category": "demo",
    "notes": "deko3d: clears the screen with a changing colour.",
    "level": "runs",
-   "frames": 796,
+   "frames": 791,
    "seconds": 8.0,
    "exit_status": 0,
    "blockers": [],
@@ -194,12 +194,12 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/deko-basic.nro\", entries at 0x8049000",
     "[s2pc hosrun] I: 1 module, 232 patches (23 svc, 15 counter), 0 relocations (0 unresolved, 0 relr applied, 395 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.kCndqS1PFC/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.F6KvuXqmOf/input.txt: 1 steps",
     "[s2pc draw ] I: fragment stage on 4 threads",
-    "[s2pc input] I: script: exit at 8000 ms",
+    "[s2pc input] I: script: exit at 8008 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 796"
+    "[s2pc vi   ] I: frames presented: 791"
    ],
    "thumbnail": "docs/compat/deko-basic.png",
    "build_seconds": 1,
@@ -214,7 +214,7 @@
    "category": "demo",
    "notes": "hid: prints the buttons and sticks to the console.",
    "level": "runs",
-   "frames": 3088,
+   "frames": 3053,
    "seconds": 6.0,
    "exit_status": 0,
    "blockers": [],
@@ -225,15 +225,15 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/read-controls.nro\", entries at 0x8034000",
     "[s2pc hosrun] I: 1 module, 206 patches (23 svc, 11 counter), 0 relocations (0 unresolved, 0 relr applied, 387 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.75J2HFC3Hu/input.txt: 5 steps",
-    "[s2pc input] I: script: exit at 6008 ms",
+    "[s2pc input] I: input script /tmp/tmp.ZAoozA6NPJ/input.txt: 5 steps",
+    "[s2pc input] I: script: exit at 6006 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 3088"
+    "[s2pc vi   ] I: frames presented: 3053"
    ],
    "thumbnail": "docs/compat/read-controls.png",
    "build_seconds": 1,
-   "frame": "frame_3080.ppm"
+   "frame": "frame_3050.ppm"
   },
   {
    "name": "simplegfx",
@@ -244,7 +244,7 @@
    "category": "demo",
    "notes": "libnx framebuffer: fills the screen with a gradient.",
    "level": "runs",
-   "frames": 2191,
+   "frames": 2211,
    "seconds": 6.0,
    "exit_status": 0,
    "blockers": [],
@@ -255,15 +255,15 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/simplegfx.nro\", entries at 0x8020000",
     "[s2pc hosrun] I: 1 module, 206 patches (23 svc, 11 counter), 0 relocations (0 unresolved, 0 relr applied, 345 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.eqCI8MJmDu/input.txt: 1 steps",
-    "[s2pc input] I: script: exit at 6005 ms",
+    "[s2pc input] I: input script /tmp/tmp.cY6ccrbvrS/input.txt: 1 steps",
+    "[s2pc input] I: script: exit at 6007 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 2191"
+    "[s2pc vi   ] I: frames presented: 2211"
    ],
    "thumbnail": "docs/compat/simplegfx.png",
    "build_seconds": 1,
-   "frame": "frame_2190.ppm"
+   "frame": "frame_2210.ppm"
   },
   {
    "name": "romfs-example",
@@ -274,7 +274,7 @@
    "category": "demo",
    "notes": "fs: reads a file from its own RomFS and prints it.",
    "level": "runs",
-   "frames": 2600,
+   "frames": 2618,
    "seconds": 5.0,
    "exit_status": 0,
    "blockers": [],
@@ -286,15 +286,15 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/romfs-example.nro\", entries at 0x803c000",
     "[s2pc hosrun] I: 1 module, 210 patches (23 svc, 12 counter), 0 relocations (0 unresolved, 0 relr applied, 401 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.1V5eNzI1V2/input.txt: 1 steps",
-    "[s2pc input] I: script: exit at 5012 ms",
+    "[s2pc input] I: input script /tmp/tmp.EIIyruVWvf/input.txt: 1 steps",
+    "[s2pc input] I: script: exit at 5001 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 2600"
+    "[s2pc vi   ] I: frames presented: 2618"
    ],
    "thumbnail": "docs/compat/romfs-example.png",
    "build_seconds": 0,
-   "frame": "frame_2600.ppm"
+   "frame": "frame_2610.ppm"
   },
   {
    "name": "curl-example",
@@ -321,7 +321,7 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/curl-example.nro\", entries at 0x80ad000",
     "[s2pc hosrun] I: 1 module, 301 patches (23 svc, 13 counter), 0 relocations (0 unresolved, 0 relr applied, 900 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.9ebEJlZrQs/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.xKtf0j8qJM/input.txt: 1 steps",
     "[s2pc bsd  ] W: setsockopt(level 0xffff, option 0x800) unknown",
     "[s2pc input] I: script: exit at 10010 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest"
@@ -371,13 +371,13 @@
     "[s2pc draw ] W: texture format 0x46 layout 3 (504x504, 1 levels) not supported",
     "[s2pc draw ] W: texture format 0x46 layout 3 (504x504, 1 levels) not supported",
     "[s2pc draw ] W: texture format 0x46 layout 3 (504x504, 1 levels) not supported",
-    "[s2pc input] I: script: exit at 10011 ms",
+    "[s2pc input] I: script: exit at 10002 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
     "[s2pc vi   ] I: frames presented: 159"
    ],
    "thumbnail": "docs/compat/ftpd.png",
-   "build_seconds": 27,
+   "build_seconds": 25,
    "frame": "frame_0150.ppm"
   },
   {
@@ -409,11 +409,11 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/hb-appstore.nro\", entries at 0x8c0e000",
     "[s2pc hosrun] I: 1 module, 349 patches (30 svc, 17 counter), 0 relocations (0 unresolved, 0 relr applied, 22732 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.Yj1mIWd9pM/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.G4YCDQSwlI/input.txt: 1 steps",
     "[s2pc draw ] I: fragment stage on 4 threads",
     "[s2pc bsd  ] W: setsockopt(level 0xffff, option 0x800) unknown",
     "[s2pc bsd  ] W: setsockopt(level 0xffff, option 0x400) unknown",
-    "[s2pc input] I: script: exit at 12011 ms",
+    "[s2pc input] I: script: exit at 12003 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest"
    ],
    "thumbnail": "docs/compat/hb-appstore.png",
@@ -449,18 +449,18 @@
    ],
    "crash": "fatal SIGSEGV (code 1) in game context",
    "log_tail": [
-    "[s2pc trap ] E:   x8  0x0000000000000087  x9  0x0000ff79eea47b50",
+    "[s2pc trap ] E:   x8  0x0000000000000087  x9  0x0000ff1db8ca7b50",
     "[s2pc trap ] E:   x10 0x0000000000000002  x11 000000000000000000",
-    "[s2pc trap ] E:   x12 0x0000ff79eea3d6c0  x13 0x000000000000001e",
+    "[s2pc trap ] E:   x12 0x0000ff1db8c9d6c0  x13 0x000000000000001e",
     "[s2pc trap ] E:   x14 0x000000000004f0cd  x15 0x00000030fffffe38",
-    "[s2pc trap ] E:   x16 0x00000000080a1340  x17 0x0000ff79ee66c880",
+    "[s2pc trap ] E:   x16 0x00000000080a1340  x17 0x0000ff1db88cc880",
     "[s2pc trap ] E:   x18 0x0000000000000011  x19 0x000000000000012b",
     "[s2pc trap ] E:   x20 0x00000000ffffffff  x21 0xffffffffffffffff",
-    "[s2pc trap ] E:   x22 0x00000030414a8d80  x23 000000000000000000",
+    "[s2pc trap ] E:   x22 0x000000304329fd80  x23 000000000000000000",
     "[s2pc trap ] E:   x24 000000000000000000  x25 0xffffffffffffffff",
-    "[s2pc trap ] E:   x26 0x00000030414a8f80  x27 0x00000030414a8de0",
-    "[s2pc trap ] E:   x28 0x0000000000000002  x29 0x00000030414a8df0",
-    "[s2pc trap ] E:   thread handle 0x12b tid 4134",
+    "[s2pc trap ] E:   x26 0x000000304329ff80  x27 0x000000304329fde0",
+    "[s2pc trap ] E:   x28 0x0000000000000002  x29 0x000000304329fdf0",
+    "[s2pc trap ] E:   thread handle 0x12b tid 4195",
     "[s2pc mem  ] I: memory map (17 regions):",
     "[s2pc mem  ] I:   0x000008000000 - 0x00000863a000  Code       r-x attr 0",
     "[s2pc mem  ] I:   0x00000863a000 - 0x000008826000  Code       r-- attr 0",
@@ -468,17 +468,17 @@
     "[s2pc mem  ] I:   0x00000886b000 - 0x000008897000  CodeData   rw- attr 0",
     "[s2pc mem  ] I:   0x000008897000 - 0x000008898000  Code       r-x attr 0",
     "[s2pc mem  ] I:   0x000008898000 - 0x000008899000  CodeData   rw- attr 0",
+    "[s2pc mem  ] I:   0x000790c15000 - 0x000791d15000  Shared     r-- attr 0",
+    "[s2pc mem  ] I:   0x000d03c81000 - 0x000d03cc1000  Shared     r-- attr 0",
     "[s2pc mem  ] I:   0x001000000000 - 0x001000025000  Normal     rw- attr 0",
     "[s2pc mem  ] I:   0x001000025000 - 0x001000259000  Normal     rw- attr 0x1",
     "[s2pc mem  ] I:   0x001000259000 - 0x00100025a000  Normal     rw- attr 0",
     "[s2pc mem  ] I:   0x00100025a000 - 0x00100026b000  Normal     --- attr 0x1",
     "[s2pc mem  ] I:   0x00100026b000 - 0x0010cc200000  Normal     rw- attr 0",
-    "[s2pc mem  ] I:   0x003041499000 - 0x0030414aa000  Stack      rw- attr 0",
+    "[s2pc mem  ] I:   0x003043290000 - 0x0030432a1000  Stack      rw- attr 0",
     "[s2pc mem  ] I:   0x0030ff800000 - 0x003100000000  Stack      rw- attr 0",
     "[s2pc mem  ] I:   0x003800000000 - 0x003804000000  ThreadLoc  rw- attr 0",
-    "[s2pc mem  ] I:   0x004d676c9000 - 0x004d676ca000  Shared     r-- attr 0",
-    "[s2pc mem  ] I:   0x004da7b95000 - 0x004da7bd5000  Shared     r-- attr 0",
-    "[s2pc mem  ] I:   0x00775e0d0000 - 0x00775f1d0000  Shared     r-- attr 0"
+    "[s2pc mem  ] I:   0x003f6a566000 - 0x003f6a567000  Shared     r-- attr 0"
    ],
    "thumbnail": null,
    "build_seconds": 16
@@ -492,7 +492,7 @@
    "category": "utility",
    "notes": "System information viewer: SDL2 renderer, SDL_ttf, set:sys, nifm, psm, ts.",
    "level": "runs",
-   "frames": 312,
+   "frames": 306,
    "seconds": 8.1,
    "exit_status": 0,
    "blockers": [
@@ -542,7 +542,7 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/switchident.nro\", entries at 0x88b9000",
     "[s2pc hosrun] I: 1 module, 324 patches (29 svc, 17 counter), 0 relocations (0 unresolved, 0 relr applied, 19201 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.ch7xFvrOz8/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.jB2B4Hytis/input.txt: 1 steps",
     "[s2pc sm   ] W: GetService(set:cal): not registered",
     "[s2pc sm   ] W: GetService(spl:): not registered",
     "[s2pc sm   ] W: GetService(clkrst): not registered",
@@ -565,14 +565,14 @@
     "[s2pc ipc  ] W: ns:am2: command 7998 not implemented (in 0 bytes, 0 buffers)",
     "[s2pc ipc  ] W: ns:am2: command 7998 not implemented (in 0 bytes, 0 buffers)",
     "[s2pc draw ] I: fragment stage on 4 threads",
-    "[s2pc input] I: script: exit at 8009 ms",
+    "[s2pc input] I: script: exit at 8013 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 312"
+    "[s2pc vi   ] I: frames presented: 306"
    ],
    "thumbnail": "docs/compat/switchident.png",
    "build_seconds": 3,
-   "frame": "frame_0310.ppm"
+   "frame": "frame_0300.ppm"
   },
   {
    "name": "noods",
@@ -599,15 +599,15 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/noods.nro\", entries at 0x8aa0000",
     "[s2pc hosrun] I: 1 module, 250 patches (30 svc, 15 counter), 0 relocations (0 unresolved, 0 relr applied, 22785 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.WtuTU7Ku8o/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.xdcZhHwNZH/input.txt: 1 steps",
     "[s2pc sm   ] W: GetService(clkrst): not registered",
     "[s2pc draw ] I: fragment stage on 4 threads",
-    "[s2pc input] I: script: exit at 10006 ms",
+    "[s2pc input] I: script: exit at 10007 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest"
    ],
    "thumbnail": "docs/compat/noods.png",
    "build_seconds": 36,
-   "frame": "frame_8870.ppm",
+   "frame": "frame_8810.ppm",
    "note": "did not exit on the exit request"
   },
   {
@@ -619,7 +619,7 @@
    "category": "emulator",
    "notes": "GBA emulator: libnx + EGL/Mesa GUI, file browser without a ROM.",
    "level": "runs",
-   "frames": 1888,
+   "frames": 1830,
    "seconds": 15.0,
    "exit_status": 0,
    "blockers": [],
@@ -631,16 +631,16 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/mgba.nro\", entries at 0x8704000",
     "[s2pc hosrun] I: 1 module, 274 patches (29 svc, 15 counter), 0 relocations (0 unresolved, 0 relr applied, 28038 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.zAK2BYguNo/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.eYxftakicJ/input.txt: 1 steps",
     "[s2pc draw ] I: fragment stage on 4 threads",
-    "[s2pc input] I: script: exit at 15001 ms",
+    "[s2pc input] I: script: exit at 15003 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 1888"
+    "[s2pc vi   ] I: frames presented: 1830"
    ],
    "thumbnail": "docs/compat/mgba.png",
    "build_seconds": 31,
-   "frame": "frame_1880.ppm"
+   "frame": "frame_1830.ppm"
   },
   {
    "name": "spacenx",
@@ -651,10 +651,15 @@
    "category": "game",
    "notes": "Small SDL2 space shooter with everything drawn in code (no data files); it reads the pad itself and leaves on Minus, which the input script presses. Makefile.libnx predates the current toolchain, so the build passes CFLAGS (-fpermissive and -fcommon: GCC 15 rejects its return-type and pointer-type mismatches and its tentative definitions in a header) and LIBS (SDL2 now needs EGL, glapi, drm_nouveau and libstdc++ for Mesa) whole.",
    "level": "runs",
-   "frames": 83,
+   "frames": 82,
    "seconds": 8.1,
    "exit_status": 0,
-   "blockers": [],
+   "blockers": [
+    {
+     "key": "ipc:applet:ILibraryAppletCreator:0",
+     "line": "[s2pc ipc  ] W: applet:ILibraryAppletCreator: command 0 not implemented (in 8 bytes, 0 buffers)"
+    }
+   ],
    "crash": null,
    "log_tail": [
     "[s2pc hosrun] I: spacenx.nro: Space Game NX by VGMoose",
@@ -662,10 +667,11 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/spacenx.nro\", entries at 0x868a000",
     "[s2pc hosrun] I: 1 module, 256 patches (29 svc, 17 counter), 0 relocations (0 unresolved, 0 relr applied, 17163 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.UO2CS6kmrq/input.txt: 5 steps",
+    "[s2pc input] I: input script /tmp/tmp.o40ZNFYN25/input.txt: 5 steps",
+    "[s2pc ipc  ] W: applet:ILibraryAppletCreator: command 0 not implemented (in 8 bytes, 0 buffers)",
     "[s2pc draw ] I: fragment stage on 4 threads",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 83"
+    "[s2pc vi   ] I: frames presented: 82"
    ],
    "thumbnail": "docs/compat/spacenx.png",
    "build_seconds": 2,
@@ -691,9 +697,9 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/vgedit.nro\", entries at 0x9632000",
     "[s2pc hosrun] I: 1 module, 257 patches (30 svc, 17 counter), 0 relocations (0 unresolved, 0 relr applied, 22191 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.yL2SOoFgPa/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.y5bo0ctaT8/input.txt: 1 steps",
     "[s2pc draw ] I: fragment stage on 4 threads",
-    "[s2pc input] I: script: exit at 10007 ms",
+    "[s2pc input] I: script: exit at 10011 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
     "[s2pc vi   ] I: frames presented: 1"
@@ -710,7 +716,7 @@
    "category": "demo",
    "notes": "OpenGL ES 2 gears through Mesa: more draw calls and depth than the triangle.",
    "level": "runs",
-   "frames": 665,
+   "frames": 644,
    "seconds": 8.1,
    "exit_status": 0,
    "blockers": [],
@@ -721,16 +727,16 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/es2gears.nro\", entries at 0x859a000",
     "[s2pc hosrun] I: 1 module, 216 patches (24 svc, 14 counter), 0 relocations (0 unresolved, 0 relr applied, 16506 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.gkqcbshPIF/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.whxxfDdxuO/input.txt: 1 steps",
     "[s2pc draw ] I: fragment stage on 4 threads",
     "[s2pc input] I: script: exit at 8013 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 665"
+    "[s2pc vi   ] I: frames presented: 644"
    ],
    "thumbnail": "docs/compat/es2gears.png",
    "build_seconds": 2,
-   "frame": "frame_0660.ppm"
+   "frame": "frame_0640.ppm"
   },
   {
    "name": "textured-cube",
@@ -741,7 +747,7 @@
    "category": "demo",
    "notes": "OpenGL ES textured cube through Mesa: texture upload and sampling.",
    "level": "runs",
-   "frames": 297,
+   "frames": 293,
    "seconds": 8.1,
    "exit_status": 0,
    "blockers": [],
@@ -752,12 +758,12 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/textured-cube.nro\", entries at 0x85b5000",
     "[s2pc hosrun] I: 1 module, 218 patches (24 svc, 15 counter), 0 relocations (0 unresolved, 0 relr applied, 17257 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.O4ilxk9fPd/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.6uVX6cOFnr/input.txt: 1 steps",
     "[s2pc draw ] I: fragment stage on 4 threads",
-    "[s2pc input] I: script: exit at 8008 ms",
+    "[s2pc input] I: script: exit at 8012 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 297"
+    "[s2pc vi   ] I: frames presented: 293"
    ],
    "thumbnail": "docs/compat/textured-cube.png",
    "build_seconds": 3,
@@ -772,7 +778,7 @@
    "category": "demo",
    "notes": "audren:u, the audio renderer (not audout): a blocker for most games with music.",
    "level": "runs",
-   "frames": 3143,
+   "frames": 3123,
    "seconds": 6.0,
    "exit_status": 0,
    "blockers": [],
@@ -783,15 +789,15 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/audren-simple.nro\", entries at 0x8056000",
     "[s2pc hosrun] I: 1 module, 214 patches (23 svc, 11 counter), 0 relocations (0 unresolved, 0 relr applied, 389 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.xlDTLrbekA/input.txt: 1 steps",
-    "[s2pc input] I: script: exit at 6005 ms",
+    "[s2pc input] I: input script /tmp/tmp.dJ0vFJT7O3/input.txt: 1 steps",
+    "[s2pc input] I: script: exit at 6001 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 3143"
+    "[s2pc vi   ] I: frames presented: 3123"
    ],
    "thumbnail": "docs/compat/audren-simple.png",
    "build_seconds": 1,
-   "frame": "frame_3140.ppm"
+   "frame": "frame_3120.ppm"
   },
   {
    "name": "shared-font",
@@ -802,7 +808,7 @@
    "category": "demo",
    "notes": "pl:u: draws text with the system's shared font.",
    "level": "runs",
-   "frames": 2171,
+   "frames": 2393,
    "seconds": 6.0,
    "exit_status": 0,
    "blockers": [],
@@ -813,16 +819,16 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/shared-font.nro\", entries at 0x81b2000",
     "[s2pc hosrun] I: 1 module, 212 patches (23 svc, 11 counter), 0 relocations (0 unresolved, 0 relr applied, 1882 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.f7mIskfpmh/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.ZXNVAEjJpz/input.txt: 1 steps",
     "[s2pc pl   ] I: shared font: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf (759720 bytes)",
-    "[s2pc input] I: script: exit at 6009 ms",
+    "[s2pc input] I: script: exit at 6011 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 2171"
+    "[s2pc vi   ] I: frames presented: 2393"
    ],
    "thumbnail": "docs/compat/shared-font.png",
    "build_seconds": 1,
-   "frame": "frame_2170.ppm"
+   "frame": "frame_2390.ppm"
   },
   {
    "name": "account",
@@ -833,7 +839,7 @@
    "category": "demo",
    "notes": "acc:u1: lists the users and their profile images.",
    "level": "runs",
-   "frames": 2631,
+   "frames": 2602,
    "seconds": 5.0,
    "exit_status": 0,
    "blockers": [
@@ -849,16 +855,16 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/account.nro\", entries at 0x8035000",
     "[s2pc hosrun] I: 1 module, 227 patches (23 svc, 12 counter), 0 relocations (0 unresolved, 0 relr applied, 387 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.lLU9mf8R8F/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.gcqpph0k8K/input.txt: 1 steps",
     "[s2pc ipc  ] W: applet:ILibraryAppletCreator: command 0 not implemented (in 8 bytes, 0 buffers)",
-    "[s2pc input] I: script: exit at 5006 ms",
+    "[s2pc input] I: script: exit at 5008 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 2631"
+    "[s2pc vi   ] I: frames presented: 2602"
    ],
    "thumbnail": "docs/compat/account.png",
    "build_seconds": 1,
-   "frame": "frame_2630.ppm"
+   "frame": "frame_2600.ppm"
   },
   {
    "name": "save-example",
@@ -869,7 +875,7 @@
    "category": "demo",
    "notes": "fs: mounts save data for the current title and reads it.",
    "level": "runs",
-   "frames": 2629,
+   "frames": 2592,
    "seconds": 5.0,
    "exit_status": 0,
    "blockers": [],
@@ -880,15 +886,15 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/save-example.nro\", entries at 0x8035000",
     "[s2pc hosrun] I: 1 module, 222 patches (23 svc, 11 counter), 0 relocations (0 unresolved, 0 relr applied, 387 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.cTQDkgwuM4/input.txt: 1 steps",
-    "[s2pc input] I: script: exit at 5006 ms",
+    "[s2pc input] I: input script /tmp/tmp.r322A4UfLr/input.txt: 1 steps",
+    "[s2pc input] I: script: exit at 5004 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 2629"
+    "[s2pc vi   ] I: frames presented: 2592"
    ],
    "thumbnail": "docs/compat/save-example.png",
    "build_seconds": 1,
-   "frame": "frame_2620.ppm"
+   "frame": "frame_2590.ppm"
   },
   {
    "name": "software-keyboard",
@@ -899,7 +905,7 @@
    "category": "demo",
    "notes": "library applets: opens the software keyboard (swkbd) and prints what it returns.",
    "level": "runs",
-   "frames": 3160,
+   "frames": 3044,
    "seconds": 6.0,
    "exit_status": 0,
    "blockers": [
@@ -919,19 +925,19 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/software-keyboard.nro\", entries at 0x8037000",
     "[s2pc hosrun] I: 1 module, 220 patches (23 svc, 12 counter), 0 relocations (0 unresolved, 0 relr applied, 387 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.YTypO4OX0F/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.BBLc3P93Hv/input.txt: 1 steps",
     "[s2pc ipc  ] W: applet:ILibraryAppletCreator: command 0 not implemented (in 8 bytes, 0 buffers)",
     "[s2pc ipc  ] W: applet:ILibraryAppletCreator: command 0 not implemented (in 8 bytes, 0 buffers)",
     "[s2pc ipc  ] W: applet:ILibraryAppletCreator: command 10 not implemented (in 8 bytes, 0 buffers)",
     "[s2pc ipc  ] W: applet:ILibraryAppletCreator: command 10 not implemented (in 8 bytes, 0 buffers)",
-    "[s2pc input] I: script: exit at 6014 ms",
+    "[s2pc input] I: script: exit at 6009 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 3160"
+    "[s2pc vi   ] I: frames presented: 3044"
    ],
    "thumbnail": "docs/compat/software-keyboard.png",
    "build_seconds": 1,
-   "frame": "frame_3160.ppm"
+   "frame": "frame_3040.ppm"
   },
   {
    "name": "sdl2-demo",
@@ -942,7 +948,7 @@
    "category": "demo",
    "notes": "SDL2 with SDL_image, SDL_ttf and SDL_mixer: images, text and music through the stock Switch SDL2.",
    "level": "runs",
-   "frames": 350,
+   "frames": 346,
    "seconds": 10.3,
    "exit_status": 0,
    "blockers": [],
@@ -954,16 +960,16 @@
     "[s2pc hosrun] I: homebrew ABI: argv \"sdmc:/switch/sdl2-demo.nro\", entries at 0x8a39000",
     "[s2pc hosrun] I: 1 module, 260 patches (30 svc, 17 counter), 0 relocations (0 unresolved, 0 relr applied, 20052 relr left to the module)",
     "[s2pc thread] I: main thread 0x100: entry 0x8000000 stack [0x30ff800000, 0x3100000000) tls 0x3800000000",
-    "[s2pc input] I: input script /tmp/tmp.wVpcsgYpah/input.txt: 1 steps",
+    "[s2pc input] I: input script /tmp/tmp.yAou9bPdGo/input.txt: 1 steps",
     "[s2pc draw ] I: fragment stage on 4 threads",
-    "[s2pc input] I: script: exit at 10007 ms",
+    "[s2pc input] I: script: exit at 10006 ms",
     "[s2pc applet] I: exit requested; delivering AppletMessage_ExitRequest",
     "[s2pc svc  ] I: svcExitProcess",
-    "[s2pc vi   ] I: frames presented: 350"
+    "[s2pc vi   ] I: frames presented: 346"
    ],
    "thumbnail": "docs/compat/sdl2-demo.png",
    "build_seconds": 2,
-   "frame": "frame_0350.ppm"
+   "frame": "frame_0340.ppm"
   }
  ]
 }
