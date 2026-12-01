@@ -109,6 +109,7 @@ static int run_lanes(const shader_prog *prog, shader_group *g, uint32_t live,
         }
         e->carry = (g->carry >> l) & 1;
         e->helper = (g->helper >> l) & 1;
+        e->killed = 0; /* a discarded lane has left the group */
         lane_ipa t = {g, l};
         e->ipa = lane_ipa_fn;
         e->user = &t;
@@ -120,6 +121,7 @@ static int run_lanes(const shader_prog *prog, shader_group *g, uint32_t live,
         for (uint32_t k = 0; k < 9; k++) {
             g->p[k] = (g->p[k] & ~(1u << l)) | ((uint32_t)e->p[k] << l);
         }
+        g->killed |= (uint32_t)(e->killed != 0) << l;
         g->carry = (g->carry & ~(1u << l)) | (e->carry << l);
         if (rc != 0) {
             free(e);
@@ -171,6 +173,7 @@ int shader_exec_group(const shader_prog *prog, shader_group *g, uint32_t active,
     memset(&cf, 0, sizeof(cf));
     uint32_t(*stack)[CF_DEPTH] = cf.stack, *stack_n = cf.n;
     uint32_t live = active & ((1u << LANES) - 1);
+    g->killed = 0; /* a new invocation of every lane */
     if (!live) {
         return 0;
     }
@@ -201,6 +204,19 @@ int shader_exec_group(const shader_prog *prog, shader_group *g, uint32_t active,
         case OP_NOP:
             break;
         case OP_EXIT:
+            live &= ~m;
+            if (!live) {
+                return 0;
+            }
+            break;
+        case OP_KIL:
+            if (bits(i, 0, 5) != 15) {
+                goto diverge; /* the scalar interpreter reports it */
+            }
+            /* As on Maxwell, KIL ends the lane rather than demoting it to a helper,
+             * so its quad has no texture derivatives afterwards (quad_coords); GLSL
+             * leaves them undefined after a non-uniform discard. */
+            g->killed |= m;
             live &= ~m;
             if (!live) {
                 return 0;
@@ -522,6 +538,34 @@ int shader_exec_group(const shader_prog *prog, shader_group *g, uint32_t active,
                 uint32_t op = bits(i, 45, 2);
                 gset_pred(g, bits(i, 3, 3), l, combine(op, r, c));
                 gset_pred(g, bits(i, 0, 3), l, combine(op, !r, c));
+            }
+            break;
+        case OP_ISET:
+            if (!iset_modelled(i)) {
+                goto diverge; /* the scalar interpreter reports it */
+            }
+            FOR_LANES(m) {
+                gset(g, d, l, iset_value(i, g->r[ra][l], gopnd_b(g, env, in, l),
+                                         gpred(g, bits(i, 39, 3), l)));
+            }
+            break;
+        case OP_IMAD: {
+            if (!imad_modelled(i)) {
+                goto diverge; /* the scalar interpreter reports it */
+            }
+            uint32_t c = in->ck ? gcbuf(env, in->cbi, in->b) : 0;
+            FOR_LANES(m) {
+                gset(g, d, l, imad_value(i, g->r[ra][l], gopnd_b(g, env, in, l),
+                                         in->ck ? c : g->r[in->rc][l]));
+            }
+            break;
+        }
+        case OP_I2I:
+            if (!i2i_modelled(i)) {
+                goto diverge; /* the scalar interpreter reports it */
+            }
+            FOR_LANES(m) {
+                gset(g, d, l, i2i_value(i, gopnd_b(g, env, in, l)));
             }
             break;
         case OP_TEXS: {

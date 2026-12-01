@@ -131,6 +131,79 @@ static INLINE int combine(uint32_t op, int a, int b) {
 }
 
 /*
+ * Integer instructions both interpreters share, so a lane computes the same
+ * value grouped or alone. *_modelled says whether an encoding uses only fields
+ * implemented here; the interpreters report any other as unknown.
+ */
+
+/* ISET: ISETP's comparison [51:49] (signed [48]) combined [46:45] with predicate
+ * `c` (negated [42]), written as all ones or, with .BF [44], 1.0. .X [43] and
+ * .CC [47] use the condition code, which is not kept. */
+static INLINE int iset_modelled(u64 i) {
+    return !bits(i, 43, 1) && !bits(i, 47, 1);
+}
+
+static INLINE uint32_t iset_value(u64 i, uint32_t a, uint32_t b, int c) {
+    int r = icmp(bits(i, 49, 3), a, b, (int)bits(i, 48, 1));
+    int v = combine(bits(i, 45, 2), r, c ^ (int)bits(i, 42, 1));
+    return v ? (bits(i, 44, 1) ? 0x3F800000u : 0xFFFFFFFFu) : 0;
+}
+
+/* IMAD: A * B + C over the 64-bit product, A signed by [48] and B by [53]; .HI
+ * [54] takes the product's high word (the compiler's division by a constant).
+ * .SAT [50], .X [49] and .CC [47] are not modelled. */
+static INLINE int imad_modelled(u64 i) {
+    return !bits(i, 50, 1) && !bits(i, 49, 1) && !bits(i, 47, 1);
+}
+
+static INLINE uint32_t imad_value(u64 i, uint32_t a, uint32_t b, uint32_t c) {
+    /* A signed operand times an unsigned one is at most 2^31 * (2^32 - 1) in
+     * magnitude, so int64_t holds every product but the unsigned one. */
+    int64_t x = bits(i, 48, 1) ? (int64_t)(int32_t)a : (int64_t)a;
+    int64_t y = bits(i, 53, 1) ? (int64_t)(int32_t)b : (int64_t)b;
+    uint64_t prod = (bits(i, 48, 1) || bits(i, 53, 1)) ? (uint64_t)(x * y) : (uint64_t)a * b;
+    return (bits(i, 54, 1) ? (uint32_t)(prod >> 32) : (uint32_t)prod) + c;
+}
+
+/* I2I: B from byte [42:41] on, read as the source type (size [11:10], signed [13]),
+ * made absolute [49], then negated [45], and written as the destination type
+ * (size [9:8], signed [12]): clamped with .SAT [50], wrapped without it. Sizes
+ * are 8, 16 and 32 bits; .CC [47] is not modelled. */
+static INLINE int i2i_modelled(u64 i) {
+    return !bits(i, 47, 1) && bits(i, 10, 2) != 3 && bits(i, 8, 2) != 3;
+}
+
+static INLINE uint32_t i2i_value(u64 i, uint32_t b) {
+    uint32_t sbits = 8u << bits(i, 10, 2), dbits = 8u << bits(i, 8, 2);
+    uint64_t smask = sbits == 32 ? 0xFFFFFFFFull : (1ull << sbits) - 1;
+    /* int64_t holds every source value made absolute and negated. */
+    int64_t v = (int64_t)((b >> (8 * bits(i, 41, 2))) & smask);
+    if (bits(i, 13, 1) && (v >> (sbits - 1)) & 1) {
+        v -= (int64_t)1 << sbits;
+    }
+    if (bits(i, 49, 1) && v < 0) {
+        v = -v;
+    }
+    if (bits(i, 45, 1)) {
+        v = -v;
+    }
+    int dsigned = (int)bits(i, 12, 1);
+    if (bits(i, 50, 1)) {
+        int64_t lo = dsigned ? -((int64_t)1 << (dbits - 1)) : 0;
+        int64_t hi = dsigned ? ((int64_t)1 << (dbits - 1)) - 1 : ((int64_t)1 << dbits) - 1;
+        v = v < lo ? lo : v > hi ? hi : v;
+    }
+    uint32_t res = (uint32_t)v;
+    if (dbits < 32) {
+        res &= (1u << dbits) - 1;
+        if (dsigned && (res >> (dbits - 1)) & 1) {
+            res |= ~((1u << dbits) - 1);
+        }
+    }
+    return res;
+}
+
+/*
  * Decoded programs. A shader is decoded once into one entry per word (control
  * words become OP_CTRL): its handler, guard, registers and operand B already
  * resolved to a register, a constant buffer word or an immediate in the form
@@ -179,9 +252,13 @@ enum {
     OP_XMAD,
     OP_BFE,
     OP_ISBERD,
+    OP_ISET,
+    OP_IMAD,
+    OP_I2I,
+    OP_KIL,
     OP_CTRL, /* a scheduling control word */
 };
-_Static_assert(OP_ISBERD == 37, "OP_* must follow classify()'s numbering");
+_Static_assert(OP_KIL == 41, "OP_* must follow classify()'s numbering");
 
 /*
  * Texture instruction forms. TEXS [56:53] (envydis tabd000): which registers
@@ -279,7 +356,7 @@ typedef struct pinsn {
     uint8_t guard; /* predicate [2:0], negated [3]; PT (7) runs always */
     uint8_t d, ra, rc;
     uint8_t bk, rb, cbi; /* B: kind, register, constant buffer */
-    uint8_t ck;          /* FFMA: C from the constant buffer (B is then register rc) */
+    uint8_t ck;          /* FFMA, IMAD: C from the constant buffer (B is then register rc) */
 } pinsn;
 
 struct shader_prog {
@@ -298,7 +375,8 @@ typedef struct shader_cf {
     uint32_t n[3];
 } shader_cf;
 
-/* The scalar interpreter from `pc` with control-flow state `cf` (updated). */
+/* The scalar interpreter from `pc` with control-flow state `cf` (updated): it
+ * continues an invocation, so the environment's discard state carries on. */
 int shader_exec_from(const shader_prog *prog, shader_env *e, uint32_t pc, shader_cf *cf,
                      uint64_t *bad_insn);
 

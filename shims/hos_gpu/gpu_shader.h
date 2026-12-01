@@ -82,7 +82,7 @@ struct shader_env {
     uint32_t invocation_id;
     uint32_t r[260]; /* r255 (RZ) reads as zero; writes to it land in r[256] */
     uint8_t p[9];    /* p7 (PT) is always true; writes to it land in p[8] */
-    int killed;      /* fragment discarded */
+    int killed;      /* fragment discarded (KIL); shader_exec clears it */
     int helper;      /* an uncovered pixel run for its quad's derivatives: no memory writes */
 };
 
@@ -128,6 +128,7 @@ typedef struct shader_group {
     uint32_t p[9];                 /* as shader_env.p, one bit per lane */
     uint32_t carry;
     uint32_t helper; /* lanes that are helpers: they run but store nothing (STG) */
+    uint32_t killed; /* lanes whose fragment KIL discarded; set by each run */
     int quads;       /* lanes 4q..4q+3 are a 2x2 pixel quad: texture derivatives exist */
     shader_ipa_lane_fn ipa;
     void *user;

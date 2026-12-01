@@ -742,6 +742,10 @@ static int flush_batch(frag_batch *b) {
         return -1;
     }
     for (uint32_t q = 0; q < n; q++) {
+        /* A discarded fragment writes neither colour nor depth. */
+        if ((g->killed >> q) & 1) {
+            continue;
+        }
         const pending_frag *fr = &b->frag[q];
         for (uint32_t t_i = 0; t_i < b->ts->n; t_i++) {
             const target *tk = &b->ts->t[t_i];

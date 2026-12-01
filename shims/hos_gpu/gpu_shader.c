@@ -196,6 +196,25 @@ static uint8_t classify(u64 i) {
     if (is(i, 0xefd0000000000000ull, 0xfff8000000000000ull)) {
         return 37;
     }
+    if (is(i, 0x5b50000000000000ull, 0xfff0000000000000ull) ||
+        is(i, 0x4b50000000000000ull, 0xfff0000000000000ull) ||
+        is(i, 0x3650000000000000ull, 0xfef0000000000000ull)) {
+        return 38;
+    }
+    if (is(i, 0x5a00000000000000ull, 0xff80000000000000ull) ||
+        is(i, 0x4a00000000000000ull, 0xff80000000000000ull) ||
+        is(i, 0x5200000000000000ull, 0xff80000000000000ull) ||
+        is(i, 0x3400000000000000ull, 0xfe80000000000000ull)) {
+        return 39;
+    }
+    if (is(i, 0x5ce0000000000000ull, 0xfff8000000000000ull) ||
+        is(i, 0x4ce0000000000000ull, 0xfff8000000000000ull) ||
+        is(i, 0x38e0000000000000ull, 0xfef8000000000000ull)) {
+        return 40;
+    }
+    if (is(i, 0xe330000000000000ull, 0xfff0000000000000ull)) {
+        return 41;
+    }
     return 0;
 }
 
@@ -214,6 +233,11 @@ static void predecode(u64 i, pinsn *in) {
     in->raw = i;
     in->op = classify(i);
     in->guard = (uint8_t)bits(i, 16, 4);
+    if (in->op == OP_SSY) {
+        /* SSY, PBK and PCNT have no guard (envydis gives them none) and uam leaves
+         * [19:16] zero, which would read as @p0 and skip the push when p0 is false. */
+        in->guard = PT;
+    }
     in->d = (uint8_t)bits(i, 0, 8);
     in->ra = (uint8_t)bits(i, 8, 8);
     in->rc = (uint8_t)bits(i, 39, 8);
@@ -237,7 +261,19 @@ static void predecode(u64 i, pinsn *in) {
     case OP_SEL:
     case OP_ISETP:
     case OP_BFE:
+    case OP_ISET:
+    case OP_I2I:
         has_b = 1;
+        break;
+    case OP_IMAD:
+        if (is(i, 0x5200000000000000ull, 0xff80000000000000ull)) { /* B reg C, C cbuf */
+            in->bk = BK_REG;
+            in->rb = in->rc;
+            in->ck = 1;
+            in->b = bits(i, 20, 14) * 4;
+        } else {
+            has_b = 1;
+        }
         break;
     case OP_XMAD:
         if ((i >> 60) == 5) {
@@ -421,6 +457,8 @@ int shader_run(const uint64_t *code, uint32_t code_words, shader_env *e, uint64_
 int shader_exec(const shader_prog *prog, shader_env *e, uint64_t *bad_insn) {
     shader_cf cf;
     memset(&cf, 0, sizeof(cf));
+    /* A new invocation: an environment reused from an earlier one keeps no discard. */
+    e->killed = 0;
     return shader_exec_from(prog, e, 1, &cf, bad_insn); /* word 0 is the first control word */
 }
 
@@ -946,6 +984,41 @@ int shader_exec_from(const shader_prog *prog, shader_env *e, uint32_t pc, shader
         case OP_ISBERD: { /* ISBERD: a vertex slot to its address; slots are addresses here */
             set_reg(e, d, a);
             break;
+        }
+        case OP_ISET: { /* ISET */
+            if (!iset_modelled(i)) {
+                *bad_insn = i;
+                return -1;
+            }
+            set_reg(e, d, iset_value(i, a, opnd_b(e, in), pred(e, bits(i, 39, 3))));
+            break;
+        }
+        case OP_IMAD: { /* IMAD */
+            if (!imad_modelled(i)) {
+                *bad_insn = i;
+                return -1;
+            }
+            uint32_t c = in->ck ? cbuf_word(e, in->cbi, in->b) : reg(e, in->rc);
+            set_reg(e, d, imad_value(i, a, opnd_b(e, in), c));
+            break;
+        }
+        case OP_I2I: { /* I2I */
+            if (!i2i_modelled(i)) {
+                *bad_insn = i;
+                return -1;
+            }
+            set_reg(e, d, i2i_value(i, opnd_b(e, in)));
+            break;
+        }
+        case OP_KIL: { /* KIL: discard the fragment */
+            /* [4:0] tests the condition code; the compiler predicates KIL instead and
+             * leaves the test at T (15), the only one meaningful without it. */
+            if (bits(i, 0, 5) != 15) {
+                *bad_insn = i;
+                return -1;
+            }
+            e->killed = 1;
+            return 0;
         }
         case OP_CTRL:
             break;
