@@ -910,6 +910,183 @@ TEST(shader_kil_preserves_other_quad_derivatives) {
     shader_prog_release(prog);
 }
 
+/* Results recorded from a Switch's GPU (Tegra X1): each instruction ran in a
+ * fragment shader with x, y, z and w in R4-R7, read from a uniform buffer, and
+ * its result was read back from an RGBA32_Uint render target. They settle what
+ * the encodings alone do not: IMAD.HI adds C to the product's high word, and
+ * I2I without .SAT zero-extends a narrow destination even when it is signed. */
+static const struct {
+    uint64_t insn; /* destination R0, replaced by r20 here */
+    uint32_t in[4];
+    uint32_t result;
+} hw_results[] = {
+    {0x5a00030000570400ull, {0xffffffff, 0xffffffff, 0x2, 0x0}, 0x3}, /* imad.u32 = x * y + z */
+    {0x5a00030000570400ull, {0x80000000, 0x1, 0x80000000, 0x0}, 0x0}, /* imad.u32 = x * y + z */
+    {0x5a00030000570400ull, {0xfffffff6, 0x3, 0x0, 0x0}, 0xffffffe2}, /* imad.u32 = x * y + z */
+    {0x5a00030000570400ull, {0x80000000, 0x80000000, 0x1, 0x0}, 0x1}, /* imad.u32 = x * y + z */
+    {0x5a40030000570400ull, {0xffffffff, 0xffffffff, 0x2, 0x0}, 0x0}, /* imad.hi.u32 = hi(x * y) + z */
+    {0x5a40030000570400ull, {0x80000000, 0x1, 0x80000000, 0x0}, 0x80000000}, /* imad.hi.u32 = hi(x * y) + z */
+    {0x5a40030000570400ull, {0xfffffff6, 0x3, 0x0, 0x0}, 0x2}, /* imad.hi.u32 = hi(x * y) + z */
+    {0x5a40030000570400ull, {0x80000000, 0x80000000, 0x1, 0x0}, 0x40000001}, /* imad.hi.u32 = hi(x * y) + z */
+    {0x5a61030000570400ull, {0xffffffff, 0xffffffff, 0x2, 0x0}, 0x2}, /* imad.hi.s32.s32 = hi(x * y) + z */
+    {0x5a61030000570400ull, {0x80000000, 0x1, 0x80000000, 0x0}, 0x7fffffff}, /* imad.hi.s32.s32 = hi(x * y) + z */
+    {0x5a61030000570400ull, {0xfffffff6, 0x3, 0x0, 0x0}, 0xffffffff}, /* imad.hi.s32.s32 = hi(x * y) + z */
+    {0x5a61030000570400ull, {0x80000000, 0x80000000, 0x1, 0x0}, 0x40000001}, /* imad.hi.s32.s32 = hi(x * y) + z */
+    {0x5a41030000570400ull, {0xffffffff, 0xffffffff, 0x2, 0x0}, 0x1}, /* imad.hi.s32.u32 = hi(x * y) + z */
+    {0x5a41030000570400ull, {0x80000000, 0x1, 0x80000000, 0x0}, 0x7fffffff}, /* imad.hi.s32.u32 = hi(x * y) + z */
+    {0x5a41030000570400ull, {0xfffffff6, 0x3, 0x0, 0x0}, 0xffffffff}, /* imad.hi.s32.u32 = hi(x * y) + z */
+    {0x5a41030000570400ull, {0x80000000, 0x80000000, 0x1, 0x0}, 0xc0000001}, /* imad.hi.s32.u32 = hi(x * y) + z */
+    {0x5a407f8000570400ull, {0xffffffff, 0xffffffff, 0x2, 0x0}, 0xfffffffe}, /* imad.hi.u32 = hi(x * y) */
+    {0x5a407f8000570400ull, {0x80000000, 0x1, 0x80000000, 0x0}, 0x0}, /* imad.hi.u32 = hi(x * y) */
+    {0x5a407f8000570400ull, {0xfffffff6, 0x3, 0x0, 0x0}, 0x2}, /* imad.hi.u32 = hi(x * y) */
+    {0x5a407f8000570400ull, {0x80000000, 0x80000000, 0x1, 0x0}, 0x40000000}, /* imad.hi.u32 = hi(x * y) */
+    {0x5a60030000570400ull, {0xffffffff, 0xffffffff, 0x2, 0x0}, 0x1}, /* imad.hi.u32.s32 = hi(x * y) + z */
+    {0x5a60030000570400ull, {0x80000000, 0x1, 0x80000000, 0x0}, 0x80000000}, /* imad.hi.u32.s32 = hi(x * y) + z */
+    {0x5a60030000570400ull, {0xfffffff6, 0x3, 0x0, 0x0}, 0x2}, /* imad.hi.u32.s32 = hi(x * y) + z */
+    {0x5a60030000570400ull, {0x80000000, 0x80000000, 0x1, 0x0}, 0xc0000001}, /* imad.hi.u32.s32 = hi(x * y) + z */
+    {0x5a21030000570400ull, {0xffffffff, 0xffffffff, 0x2, 0x0}, 0x3}, /* imad.s32.s32 = x * y + z */
+    {0x5a21030000570400ull, {0x80000000, 0x1, 0x80000000, 0x0}, 0x0}, /* imad.s32.s32 = x * y + z */
+    {0x5a21030000570400ull, {0xfffffff6, 0x3, 0x0, 0x0}, 0xffffffe2}, /* imad.s32.s32 = x * y + z */
+    {0x5a21030000570400ull, {0x80000000, 0x80000000, 0x1, 0x0}, 0x1}, /* imad.s32.s32 = x * y + z */
+    {0x5a40038000570400ull, {0xffffffff, 0xffffffff, 0x2, 0x0}, 0xfffffffe}, /* imad.hi.u32 = hi(x * y) + w */
+    {0x5a40038000570400ull, {0x80000000, 0x1, 0x80000000, 0x0}, 0x0}, /* imad.hi.u32 = hi(x * y) + w */
+    {0x5a40038000570400ull, {0xfffffff6, 0x3, 0x0, 0x0}, 0x2}, /* imad.hi.u32 = hi(x * y) + w */
+    {0x5a40038000570400ull, {0x80000000, 0x80000000, 0x1, 0x0}, 0x40000000}, /* imad.hi.u32 = hi(x * y) + w */
+    {0x5ce2000000473a00ull, {0x80000000, 0x0, 0x0, 0x0}, 0x80000000}, /* i2i.s32.s32 |x| */
+    {0x5ce2000000473a00ull, {0xffffffff, 0x0, 0x0, 0x0}, 0x1}, /* i2i.s32.s32 |x| */
+    {0x5ce2000000473a00ull, {0xfffffff6, 0x0, 0x0, 0x0}, 0xa}, /* i2i.s32.s32 |x| */
+    {0x5ce0200000473a00ull, {0x80000000, 0x0, 0x0, 0x0}, 0x80000000}, /* i2i.s32.s32 -x */
+    {0x5ce0200000473a00ull, {0xffffffff, 0x0, 0x0, 0x0}, 0x1}, /* i2i.s32.s32 -x */
+    {0x5ce0200000473a00ull, {0xfffffff6, 0x0, 0x0, 0x0}, 0xa}, /* i2i.s32.s32 -x */
+    {0x5ce2200000473a00ull, {0x80000000, 0x0, 0x0, 0x0}, 0x80000000}, /* i2i.s32.s32 -|x| */
+    {0x5ce2200000473a00ull, {0xffffffff, 0x0, 0x0, 0x0}, 0xffffffff}, /* i2i.s32.s32 -|x| */
+    {0x5ce2200000473a00ull, {0xfffffff6, 0x0, 0x0, 0x0}, 0xfffffff6}, /* i2i.s32.s32 -|x| */
+    {0x5ce0200000470a00ull, {0x80000000, 0x0, 0x0, 0x0}, 0x80000000}, /* i2i.u32.u32 -x */
+    {0x5ce0200000470a00ull, {0xffffffff, 0x0, 0x0, 0x0}, 0x1}, /* i2i.u32.u32 -x */
+    {0x5ce0200000470a00ull, {0xfffffff6, 0x0, 0x0, 0x0}, 0xa}, /* i2i.u32.u32 -x */
+    {0x5ce4000000472a00ull, {0x80000000, 0x0, 0x0, 0x0}, 0x0}, /* i2i.sat.u32.s32 x */
+    {0x5ce4000000472a00ull, {0x12c, 0x0, 0x0, 0x0}, 0x12c}, /* i2i.sat.u32.s32 x */
+    {0x5ce4000000472a00ull, {0xffffff00, 0x0, 0x0, 0x0}, 0x0}, /* i2i.sat.u32.s32 x */
+    {0x5ce4000000472a00ull, {0x10000, 0x0, 0x0, 0x0}, 0x10000}, /* i2i.sat.u32.s32 x */
+    {0x5ce4000000471a00ull, {0x80000000, 0x0, 0x0, 0x0}, 0x7fffffff}, /* i2i.sat.s32.u32 x */
+    {0x5ce4000000471a00ull, {0x12c, 0x0, 0x0, 0x0}, 0x12c}, /* i2i.sat.s32.u32 x */
+    {0x5ce4000000471a00ull, {0xffffff00, 0x0, 0x0, 0x0}, 0x7fffffff}, /* i2i.sat.s32.u32 x */
+    {0x5ce4000000471a00ull, {0x10000, 0x0, 0x0, 0x0}, 0x10000}, /* i2i.sat.s32.u32 x */
+    {0x5ce4000000473800ull, {0x80000000, 0x0, 0x0, 0x0}, 0xffffff80}, /* i2i.sat.s8.s32 x */
+    {0x5ce4000000473800ull, {0x12c, 0x0, 0x0, 0x0}, 0x7f}, /* i2i.sat.s8.s32 x */
+    {0x5ce4000000473800ull, {0xffffff00, 0x0, 0x0, 0x0}, 0xffffff80}, /* i2i.sat.s8.s32 x */
+    {0x5ce4000000473800ull, {0x10000, 0x0, 0x0, 0x0}, 0x7f}, /* i2i.sat.s8.s32 x */
+    {0x5ce4000000472900ull, {0x80000000, 0x0, 0x0, 0x0}, 0x0}, /* i2i.sat.u16.s32 x */
+    {0x5ce4000000472900ull, {0x12c, 0x0, 0x0, 0x0}, 0x12c}, /* i2i.sat.u16.s32 x */
+    {0x5ce4000000472900ull, {0xffffff00, 0x0, 0x0, 0x0}, 0x0}, /* i2i.sat.u16.s32 x */
+    {0x5ce4000000472900ull, {0x10000, 0x0, 0x0, 0x0}, 0xffff}, /* i2i.sat.u16.s32 x */
+    {0x5ce0000000473800ull, {0xffffffff, 0x0, 0x0, 0x0}, 0xff}, /* i2i.s8.s32 x */
+    {0x5ce0000000473800ull, {0x12c, 0x0, 0x0, 0x0}, 0x2c}, /* i2i.s8.s32 x */
+    {0x5ce0000000473800ull, {0x80, 0x0, 0x0, 0x0}, 0x80}, /* i2i.s8.s32 x */
+    {0x5ce0000000473800ull, {0xfffffff6, 0x0, 0x0, 0x0}, 0xf6}, /* i2i.s8.s32 x */
+    {0x5ce0000000472800ull, {0xffffffff, 0x0, 0x0, 0x0}, 0xff}, /* i2i.u8.s32 x */
+    {0x5ce0000000472800ull, {0x12c, 0x0, 0x0, 0x0}, 0x2c}, /* i2i.u8.s32 x */
+    {0x5ce0000000472800ull, {0x80, 0x0, 0x0, 0x0}, 0x80}, /* i2i.u8.s32 x */
+    {0x5ce0000000472800ull, {0xfffffff6, 0x0, 0x0, 0x0}, 0xf6}, /* i2i.u8.s32 x */
+    {0x5ce0000000471900ull, {0xffffffff, 0x0, 0x0, 0x0}, 0xffff}, /* i2i.s16.u32 x */
+    {0x5ce0000000471900ull, {0x12c, 0x0, 0x0, 0x0}, 0x12c}, /* i2i.s16.u32 x */
+    {0x5ce0000000471900ull, {0x80, 0x0, 0x0, 0x0}, 0x80}, /* i2i.s16.u32 x */
+    {0x5ce0000000471900ull, {0xfffffff6, 0x0, 0x0, 0x0}, 0xfff6}, /* i2i.s16.u32 x */
+    {0x5ce0000000472600ull, {0xffffffff, 0x0, 0x0, 0x0}, 0xffffffff}, /* i2i.u32.s16 x */
+    {0x5ce0000000472600ull, {0x12c, 0x0, 0x0, 0x0}, 0x12c}, /* i2i.u32.s16 x */
+    {0x5ce0000000472600ull, {0x80, 0x0, 0x0, 0x0}, 0x80}, /* i2i.u32.s16 x */
+    {0x5ce0000000472600ull, {0xfffffff6, 0x0, 0x0, 0x0}, 0xfffffff6}, /* i2i.u32.s16 x */
+    {0x5ce4200000472a00ull, {0x80000000, 0x0, 0x0, 0x0}, 0x80000000}, /* i2i.sat.u32.s32 -x */
+    {0x5ce4200000472a00ull, {0xffffff80, 0x0, 0x0, 0x0}, 0x80}, /* i2i.sat.u32.s32 -x */
+    {0x5ce4200000472a00ull, {0x5, 0x0, 0x0, 0x0}, 0x0}, /* i2i.sat.u32.s32 -x */
+    {0x5ce6000000473a00ull, {0x80000000, 0x0, 0x0, 0x0}, 0x7fffffff}, /* i2i.sat.s32.s32 |x| */
+    {0x5ce6000000473a00ull, {0xffffff80, 0x0, 0x0, 0x0}, 0x80}, /* i2i.sat.s32.s32 |x| */
+    {0x5ce6000000473a00ull, {0x5, 0x0, 0x0, 0x0}, 0x5}, /* i2i.sat.s32.s32 |x| */
+    {0x5ce2000000472a00ull, {0x80000000, 0x0, 0x0, 0x0}, 0x80000000}, /* i2i.u32.s32 |x| */
+    {0x5ce2000000472a00ull, {0xffffff80, 0x0, 0x0, 0x0}, 0x80}, /* i2i.u32.s32 |x| */
+    {0x5ce2000000472a00ull, {0x5, 0x0, 0x0, 0x0}, 0x5}, /* i2i.u32.s32 |x| */
+    {0x5ce4200000473000ull, {0x80000000, 0x0, 0x0, 0x0}, 0x0}, /* i2i.sat.s8.s8 -x */
+    {0x5ce4200000473000ull, {0xffffff80, 0x0, 0x0, 0x0}, 0x7f}, /* i2i.sat.s8.s8 -x */
+    {0x5ce4200000473000ull, {0x5, 0x0, 0x0, 0x0}, 0xfffffffb}, /* i2i.sat.s8.s8 -x */
+    {0x5b52038000570400ull, {0xffffffff, 0x1, 0x0, 0x0}, 0x0}, /* iset.lt.u32 x < y */
+    {0x5b52038000570400ull, {0x5, 0x5, 0x0, 0x0}, 0x0}, /* iset.lt.u32 x < y */
+    {0x5b52038000570400ull, {0x80000000, 0x7fffffff, 0x0, 0x0}, 0x0}, /* iset.lt.u32 x < y */
+    {0x5b53138000570400ull, {0xffffffff, 0x1, 0x0, 0x0}, 0x3f800000}, /* iset.bf.lt.s32 x < y */
+    {0x5b53138000570400ull, {0x5, 0x5, 0x0, 0x0}, 0x0}, /* iset.bf.lt.s32 x < y */
+    {0x5b53138000570400ull, {0x80000000, 0x7fffffff, 0x0, 0x0}, 0x3f800000}, /* iset.bf.lt.s32 x < y */
+    {0x5b5d038000570400ull, {0xffffffff, 0x1, 0x0, 0x0}, 0x0}, /* iset.ge.s32 x >= y */
+    {0x5b5d038000570400ull, {0x5, 0x5, 0x0, 0x0}, 0xffffffff}, /* iset.ge.s32 x >= y */
+    {0x5b5d038000570400ull, {0x80000000, 0x7fffffff, 0x0, 0x0}, 0x0}, /* iset.ge.s32 x >= y */
+    {0x5b5a138000570400ull, {0xffffffff, 0x1, 0x0, 0x0}, 0x3f800000}, /* iset.bf.ne.u32 x != y */
+    {0x5b5a138000570400ull, {0x5, 0x5, 0x0, 0x0}, 0x0}, /* iset.bf.ne.u32 x != y */
+    {0x5b5a138000570400ull, {0x80000000, 0x7fffffff, 0x0, 0x0}, 0x3f800000}, /* iset.bf.ne.u32 x != y */
+    {0x5ce0060000473200ull, {0x80ab12cd, 0x1, 0x0, 0x0}, 0xffffff80}, /* i2i.s32.s8 x.b3 */
+    {0x5ce0060000473200ull, {0x7f80ff01, 0x1, 0x0, 0x0}, 0x7f}, /* i2i.s32.s8 x.b3 */
+    {0x5ce0020000470200ull, {0x80ab12cd, 0x1, 0x0, 0x0}, 0x12}, /* i2i.u32.u8 x.b1 */
+    {0x5ce0020000470200ull, {0x7f80ff01, 0x1, 0x0, 0x0}, 0xff}, /* i2i.u32.u8 x.b1 */
+    {0x5ce0040000470600ull, {0x80ab12cd, 0x1, 0x0, 0x0}, 0x80ab}, /* i2i.u32.u16 x.h1 */
+    {0x5ce0040000470600ull, {0x7f80ff01, 0x1, 0x0, 0x0}, 0x7f80}, /* i2i.u32.u16 x.h1 */
+    {0x5ce0040000473600ull, {0x80ab12cd, 0x1, 0x0, 0x0}, 0xffff80ab}, /* i2i.s32.s16 x.h1 */
+    {0x5ce0040000473600ull, {0x7f80ff01, 0x1, 0x0, 0x0}, 0x7f80}, /* i2i.s32.s16 x.h1 */
+};
+
+TEST(shader_integer_results_match_hardware) {
+    for (uint32_t k = 0; k < sizeof(hw_results) / sizeof(hw_results[0]); k++) {
+        const uint64_t insns[] = {hw_results[k].insn | D(20), OPC(0xe300) | PT_GUARD};
+        uint64_t code[8];
+        uint32_t n = assemble(insns, 2, code);
+        shader_prog *prog = shader_prog_get(code, n);
+        ASSERT_TRUE(prog != NULL);
+        static shader_env e;
+        static shader_group g;
+        memset(&e, 0, sizeof(e));
+        memset(&g, 0, sizeof(g));
+        for (uint32_t r = 0; r < 4; r++) {
+            e.r[4 + r] = hw_results[k].in[r];
+            for (uint32_t l = 0; l < SHADER_LANES; l++) {
+                g.r[4 + r][l] = hw_results[k].in[r];
+            }
+        }
+        uint64_t bad = 0;
+        ASSERT_EQ(shader_exec(prog, &e, &bad), 0);
+        ASSERT_EQ(e.r[20], hw_results[k].result);
+        ASSERT_EQ(shader_exec_group(prog, &g, 0xFF, &e, &bad), 0);
+        for (uint32_t l = 0; l < SHADER_LANES; l++) {
+            ASSERT_EQ(g.r[20][l], hw_results[k].result);
+        }
+        shader_prog_release(prog);
+    }
+}
+
+/* On the same GPU, a 16-bit I2I source from byte 1 or 3, or a 32-bit one from
+ * any byte but 0, stops the shader: these are reported, not given a value. */
+TEST(shader_i2i_unaligned_selectors_are_reported) {
+    const uint64_t forms[] = {
+        OPC(0x5ce0) | PT_GUARD | D(1) | B(4) | (2ull << 8) | (1ull << 10) | (1ull << 41), /* u16 b1 */
+        OPC(0x5ce0) | PT_GUARD | D(1) | B(4) | (2ull << 8) | (1ull << 10) | (3ull << 41), /* u16 b3 */
+        OPC(0x5ce0) | PT_GUARD | D(1) | B(4) | (2ull << 8) | (2ull << 10) | (1ull << 41), /* u32 b1 */
+        OPC(0x5ce0) | PT_GUARD | D(1) | B(4) | (2ull << 8) | (2ull << 10) | (2ull << 41), /* u32 b2 */
+    };
+    for (uint32_t k = 0; k < sizeof(forms) / sizeof(forms[0]); k++) {
+        const uint64_t insns[] = {forms[k], OPC(0xe300) | PT_GUARD};
+        uint64_t code[8];
+        uint32_t n = assemble(insns, 2, code);
+        shader_prog *prog = shader_prog_get(code, n);
+        ASSERT_TRUE(prog != NULL);
+        static shader_env e;
+        static shader_group g;
+        memset(&e, 0, sizeof(e));
+        memset(&g, 0, sizeof(g));
+        uint64_t bad = 0;
+        ASSERT_EQ(shader_exec(prog, &e, &bad), -1);
+        ASSERT_TRUE(bad == forms[k]);
+        bad = 0;
+        ASSERT_EQ(shader_exec_group(prog, &g, 0xFF, &e, &bad), -1);
+        ASSERT_TRUE(bad == forms[k]);
+        shader_prog_release(prog);
+    }
+}
+
 TEST(shader_unknown_instruction_is_reported) {
     const uint64_t insns[] = {0xdeadbeefcaf00000ull | PT_GUARD, OPC(0xe300) | PT_GUARD};
     uint64_t code[8];

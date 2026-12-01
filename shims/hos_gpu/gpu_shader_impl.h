@@ -167,10 +167,16 @@ static INLINE uint32_t imad_value(u64 i, uint32_t a, uint32_t b, uint32_t c) {
 
 /* I2I: B from byte [42:41] on, read as the source type (size [11:10], signed [13]),
  * made absolute [49], then negated [45], and written as the destination type
- * (size [9:8], signed [12]): clamped with .SAT [50], wrapped without it. Sizes
- * are 8, 16 and 32 bits; .CC [47] is not modelled. */
+ * (size [9:8], signed [12]). Sizes are 8, 16 and 32 bits; .CC [47] is not
+ * modelled. Behaviour checked on a Switch (Tegra X1): a 16-bit source starts
+ * at byte 0 or 2 and a 32-bit one at byte 0, and other selectors stop the
+ * shader; .SAT [50] clamps to the destination's range and writes that value
+ * as a 32-bit integer (-1 to S8 is 0xFFFFFFFF), while without it the value
+ * wraps to the destination's width and is zero-extended (-1 to S8 is 0xFF). */
 static INLINE int i2i_modelled(u64 i) {
-    return !bits(i, 47, 1) && bits(i, 10, 2) != 3 && bits(i, 8, 2) != 3;
+    uint32_t ssize = bits(i, 10, 2), sel = bits(i, 41, 2);
+    int sel_ok = ssize == 0 || (ssize == 1 && !(sel & 1)) || (ssize == 2 && !sel);
+    return !bits(i, 47, 1) && ssize != 3 && bits(i, 8, 2) != 3 && sel_ok;
 }
 
 static INLINE uint32_t i2i_value(u64 i, uint32_t b) {
@@ -187,20 +193,13 @@ static INLINE uint32_t i2i_value(u64 i, uint32_t b) {
     if (bits(i, 45, 1)) {
         v = -v;
     }
-    int dsigned = (int)bits(i, 12, 1);
     if (bits(i, 50, 1)) {
+        int dsigned = (int)bits(i, 12, 1);
         int64_t lo = dsigned ? -((int64_t)1 << (dbits - 1)) : 0;
         int64_t hi = dsigned ? ((int64_t)1 << (dbits - 1)) - 1 : ((int64_t)1 << dbits) - 1;
-        v = v < lo ? lo : v > hi ? hi : v;
+        return (uint32_t)(v < lo ? lo : v > hi ? hi : v);
     }
-    uint32_t res = (uint32_t)v;
-    if (dbits < 32) {
-        res &= (1u << dbits) - 1;
-        if (dsigned && (res >> (dbits - 1)) & 1) {
-            res |= ~((1u << dbits) - 1);
-        }
-    }
-    return res;
+    return dbits == 32 ? (uint32_t)v : (uint32_t)v & ((1u << dbits) - 1);
 }
 
 /*
